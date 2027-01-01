@@ -1,0 +1,973 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text.Json;
+using Jellyfin.Data.Enums;
+using Jellyfin.Plugin.TaggerFin.Configuration;
+using Jellyfin.Plugin.TaggerFin.Unify;
+using MediaBrowser.Controller.Entities;
+using MediaBrowser.Controller.Entities.Audio;
+using MediaBrowser.Controller.Library;
+using MediaBrowser.Model.Entities;
+using Microsoft.Extensions.Logging;
+
+namespace Jellyfin.Plugin.TaggerFin.Tagging;
+
+/// <summary>One field of one file: what the file has, and what Jellyfin has.</summary>
+public sealed class FieldChange
+{
+    public string Field { get; set; } = string.Empty;
+
+    public string InFile { get; set; } = string.Empty;
+
+    public string InJellyfin { get; set; } = string.Empty;
+}
+
+/// <summary>How one album's files compare with Jellyfin, from the last scan.</summary>
+public sealed class AlbumScan
+{
+    public DateTime Scanned { get; set; }
+
+    /// <summary>False when only album.nfo was checked (after Write NFO files), not the music files.</summary>
+    public bool FilesScanned { get; set; }
+
+    public int Files { get; set; }
+
+    public int Unreadable { get; set; }
+
+    /// <summary>Files whose album artist or genres differ from Jellyfin's.</summary>
+    public int NamesGenres { get; set; }
+
+    /// <summary>Files differing, per field (all fields, both processes).</summary>
+    public Dictionary<string, int> ByField { get; set; } = [];
+
+    /// <summary>album.nfo against Jellyfin's album artists and genres: "matches", "differs" or "none".</summary>
+    public string Nfo { get; set; } = "none";
+
+    public int Differing(string process) => process == TagFields.ProcessNamesGenres
+        ? NamesGenres
+        : TagFields.ByProcess[TagFields.ProcessOther].Sum(f => ByField.GetValueOrDefault(f));
+}
+
+/// <summary>One file a batch would change.</summary>
+public sealed class FilePreview
+{
+    public Guid AlbumId { get; set; }
+
+    public string Album { get; set; } = string.Empty;
+
+    public string Path { get; set; } = string.Empty;
+
+    public List<FieldChange> Changes { get; set; } = [];
+}
+
+/// <summary>What a batch would do, file by file.</summary>
+public sealed class TagPreview
+{
+    public int Albums { get; set; }
+
+    public int FilesToWrite { get; set; }
+
+    public int FilesUnchanged { get; set; }
+
+    public List<string> Unsupported { get; set; } = [];
+
+    public List<string> Refused { get; set; } = [];
+
+    public List<FilePreview> Files { get; set; } = [];
+}
+
+/// <summary>One file a batch wrote: where its backup is, and how it looked right after the write.</summary>
+public sealed class BatchFile
+{
+    public string Path { get; set; } = string.Empty;
+
+    public string Backup { get; set; } = string.Empty;
+
+    public long Size { get; set; }
+
+    public long WrittenTicks { get; set; }
+}
+
+/// <summary>A batch of tag writes, kept (with the backups) for Undo until the retention runs out.</summary>
+public sealed class TagBatch
+{
+    public string Id { get; set; } = string.Empty;
+
+    public DateTime Created { get; set; }
+
+    public string Process { get; set; } = string.Empty;
+
+    public string[] Fields { get; set; } = [];
+
+    public List<Guid> Albums { get; set; } = [];
+
+    public List<string> AlbumNames { get; set; } = [];
+
+    public List<BatchFile> Files { get; set; } = [];
+
+    public int Failed { get; set; }
+
+    public bool Undone { get; set; }
+
+    /// <summary>The backups were deleted to free space: the batch is listed, but can't be undone.</summary>
+    public bool Purged { get; set; }
+
+    /// <summary>Space the batch's backups take now (filled in when listed).</summary>
+    public long BackupBytes { get; set; }
+
+    public string Message { get; set; } = string.Empty;
+
+    public DateTime? Expires { get; set; }
+}
+
+/// <summary>
+/// The Write tags tab: copies what Jellyfin has into the music files' own tags, in small batches you
+/// choose, after a preview, with a backup of every file and a check of every file after writing.
+/// </summary>
+public sealed class FileTagger
+{
+    public const int MaxAlbumsPerBatch = 50;
+
+    private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
+
+    private readonly ILibraryManager _libraryManager;
+    private readonly ILogger<FileTagger> _logger;
+    private readonly SemaphoreSlim _running = new(1, 1);
+    private readonly object _statusLock = new();
+    private RunStatus _status = new();
+
+    public FileTagger(ILibraryManager libraryManager, ILogger<FileTagger> logger)
+    {
+        _libraryManager = libraryManager;
+        _logger = logger;
+    }
+
+    private static string BackupRoot => System.IO.Path.Combine(Plugin.Instance!.DataFolderPath, "tag-backups");
+
+    private static string ScanPath => System.IO.Path.Combine(Plugin.Instance!.DataFolderPath, "tag-scan.json");
+
+    private readonly object _scanLock = new();
+    private Dictionary<Guid, AlbumScan>? _scan;
+
+    /// <summary>The last scan's results per album (empty before the first scan).</summary>
+    public IReadOnlyDictionary<Guid, AlbumScan> ScanResults()
+    {
+        lock (_scanLock)
+        {
+            if (_scan is null)
+            {
+                try
+                {
+                    _scan = File.Exists(ScanPath)
+                        ? JsonSerializer.Deserialize<Dictionary<Guid, AlbumScan>>(File.ReadAllText(ScanPath)) ?? []
+                        : [];
+                }
+                catch (Exception ex) when (ex is IOException or JsonException)
+                {
+                    _scan = [];
+                }
+            }
+
+            return new Dictionary<Guid, AlbumScan>(_scan);
+        }
+    }
+
+    /// <summary>
+    /// Starts reading every file's tags (read only) and comparing them with Jellyfin and album.nfo,
+    /// so the picker can show which albums need tagging. False if something is already going.
+    /// </summary>
+    public bool StartScan()
+    {
+        if (!_running.Wait(0))
+        {
+            return false;
+        }
+
+        SetStatus(new RunStatus { Running = true, Scope = "ScanTags", Apply = false, Started = DateTime.Now });
+        _ = Task.Run(() => Guarded(() => Task.FromResult(ScanAll())));
+        return true;
+    }
+
+    private string ScanAll()
+    {
+        var albums = Albums();
+        int i = 0, needs = 0;
+        foreach (var album in albums)
+        {
+            var result = ScanAlbum(album);
+            if (result.NamesGenres > 0)
+            {
+                needs++;
+            }
+
+            lock (_scanLock)
+            {
+                ScanResults();
+                _scan![album.Id] = result;
+            }
+
+            if (++i % 25 == 0)
+            {
+                Progress(100.0 * i / albums.Count, $"Scanning files: album {i} of {albums.Count}, {needs} need album artist or genre tags so far");
+                SaveScan();
+            }
+        }
+
+        SaveScan();
+        return $"Scanned {albums.Count} albums: {needs} have files whose album artist or genres differ from Jellyfin.";
+    }
+
+    /// <summary>
+    /// Reads just these albums' files (read only) and stores the results, for the page being browsed.
+    /// Skipped while a batch or full scan is running, so it never competes with a write.
+    /// </summary>
+    public void ScanSome(IEnumerable<Guid> ids)
+    {
+        if (!_running.Wait(0))
+        {
+            return;
+        }
+
+        try
+        {
+            var wanted = ids.ToHashSet();
+            foreach (var album in Albums().Where(a => wanted.Contains(a.Id)))
+            {
+                var result = ScanAlbum(album);
+                lock (_scanLock)
+                {
+                    ScanResults();
+                    _scan![album.Id] = result;
+                }
+            }
+
+            SaveScan();
+        }
+        finally
+        {
+            _running.Release();
+        }
+    }
+
+    private AlbumScan ScanAlbum(MusicAlbum album)
+    {
+        var scan = new AlbumScan { Scanned = DateTime.Now, Nfo = NfoState(album), FilesScanned = true };
+        var all = TagFields.ByProcess.Values.SelectMany(f => f).ToArray();
+        foreach (var track in Tracks(album))
+        {
+            scan.Files++;
+            try
+            {
+                using var file = TagLib.File.Create(track.Path, TagLib.ReadStyle.None);
+                var changes = Plan(file, track, album, all);
+                foreach (var field in changes.Select(c => c.Field).Distinct())
+                {
+                    scan.ByField[field] = scan.ByField.GetValueOrDefault(field) + 1;
+                }
+
+                if (changes.Any(c => c.Field is TagFields.AlbumArtists or TagFields.Genres))
+                {
+                    scan.NamesGenres++;
+                }
+            }
+            catch (Exception ex) when (ex is TagLib.UnsupportedFormatException or TagLib.CorruptFileException or IOException)
+            {
+                scan.Unreadable++;
+            }
+        }
+
+        return scan;
+    }
+
+    /// <summary>Re-checks album.nfo for these albums (cheap; the music files are not read).</summary>
+    public void RefreshNfo(IEnumerable<MusicAlbum> albums)
+    {
+        lock (_scanLock)
+        {
+            ScanResults();
+            foreach (var album in albums)
+            {
+                if (_scan!.TryGetValue(album.Id, out var s))
+                {
+                    s.Nfo = NfoState(album);
+                }
+                else
+                {
+                    _scan[album.Id] = new AlbumScan { Scanned = DateTime.Now, Nfo = NfoState(album) };
+                }
+            }
+        }
+
+        SaveScan();
+    }
+
+    private static string NfoState(MusicAlbum album)
+    {
+        var path = album.Path is { Length: > 0 } p ? System.IO.Path.Combine(p, NfoWriter.AlbumFileName) : null;
+        if (path is null || !File.Exists(path))
+        {
+            return "none";
+        }
+
+        try
+        {
+            var root = System.Xml.Linq.XDocument.Load(path).Root;
+            var artists = root?.Elements("albumartist").Select(e => e.Value.Trim()).ToList() ?? [];
+            var genres = root?.Elements("genre").Select(e => e.Value.Trim()).ToList() ?? [];
+            var same = artists.SequenceEqual(album.AlbumArtists, StringComparer.Ordinal)
+                && (genres.Count == 0 || genres.SequenceEqual(album.Genres, StringComparer.Ordinal));
+            return same ? "matches" : "differs";
+        }
+        catch (Exception ex) when (ex is IOException or System.Xml.XmlException)
+        {
+            return "differs";
+        }
+    }
+
+    private void SaveScan()
+    {
+        lock (_scanLock)
+        {
+            if (_scan is not null)
+            {
+                File.WriteAllText(ScanPath, JsonSerializer.Serialize(_scan));
+            }
+        }
+    }
+
+    public bool IsRunning => _running.CurrentCount == 0;
+
+    public RunStatus Status
+    {
+        get
+        {
+            lock (_statusLock)
+            {
+                return new RunStatus
+                {
+                    Running = _status.Running, Scope = _status.Scope, Apply = _status.Apply, Progress = _status.Progress,
+                    Started = _status.Started, Finished = _status.Finished, Message = _status.Message,
+                };
+            }
+        }
+    }
+
+    /// <summary>The tag library's version, or null if it cannot be loaded.</summary>
+    public static string? LibraryVersion()
+    {
+        try
+        {
+            return typeof(TagLib.File).Assembly.GetName().Version?.ToString();
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Every album, for the picker.</summary>
+    public List<MusicAlbum> Albums() => _libraryManager.GetItemList(new InternalItemsQuery
+    {
+        IncludeItemTypes = [BaseItemKind.MusicAlbum],
+        Recursive = true,
+        IsVirtualItem = false,
+    }).OfType<MusicAlbum>().ToList();
+
+    /// <summary>What writing these albums would change, file by file. Reads the files; changes nothing.</summary>
+    public TagPreview Preview(string process, string[] fields, IReadOnlyList<Guid> albumIds, CancellationToken cancellationToken)
+    {
+        var preview = new TagPreview();
+        foreach (var album in Resolve(process, albumIds, preview.Refused))
+        {
+            preview.Albums++;
+            foreach (var track in Tracks(album))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                try
+                {
+                    using var file = TagLib.File.Create(track.Path);
+                    var changes = Plan(file, track, album, fields);
+                    if (changes.Count == 0)
+                    {
+                        preview.FilesUnchanged++;
+                        continue;
+                    }
+
+                    preview.FilesToWrite++;
+                    preview.Files.Add(new FilePreview { AlbumId = album.Id, Album = album.Name, Path = track.Path, Changes = changes });
+                }
+                catch (Exception ex) when (ex is TagLib.UnsupportedFormatException or TagLib.CorruptFileException or IOException)
+                {
+                    preview.Unsupported.Add($"{track.Path}: {ex.Message}");
+                }
+            }
+        }
+
+        return preview;
+    }
+
+    /// <summary>Starts a batch in the background. False if one is already going or writing is off.</summary>
+    public bool StartWrite(string process, string[] fields, IReadOnlyList<Guid> albumIds)
+    {
+        if (!Plugin.Instance!.Configuration.TagWritingEnabled || !_running.Wait(0))
+        {
+            return false;
+        }
+
+        SetStatus(new RunStatus { Running = true, Scope = "WriteTags", Apply = true, Started = DateTime.Now });
+        _ = Task.Run(() => Guarded(() => WriteAsync(process, fields, albumIds)));
+        return true;
+    }
+
+    /// <summary>Starts putting a batch's files back. False if something is already going.</summary>
+    public bool StartUndo(string batchId)
+    {
+        if (!_running.Wait(0))
+        {
+            return false;
+        }
+
+        SetStatus(new RunStatus { Running = true, Scope = "UndoTags", Apply = true, Started = DateTime.Now });
+        _ = Task.Run(() => Guarded(() => Task.FromResult(Undo(batchId))));
+        return true;
+    }
+
+    /// <summary>
+    /// Deletes the backups of one batch (or every batch, with null) to free space, keeping its record,
+    /// so it stays listed and its albums still count as written. It can't be undone after that.
+    /// </summary>
+    public string? Purge(string? batchId)
+    {
+        if (!_running.Wait(0))
+        {
+            return null;
+        }
+
+        try
+        {
+            long freed = 0;
+            var count = 0;
+            foreach (var batch in Batches().Where(b => !b.Purged && (batchId is null || b.Id == batchId)))
+            {
+                var folder = System.IO.Path.Combine(BackupRoot, batch.Id);
+                var files = System.IO.Path.Combine(folder, "files");
+                freed += batch.BackupBytes;
+                if (Directory.Exists(files))
+                {
+                    Directory.Delete(files, true);
+                }
+
+                batch.Purged = true;
+                batch.BackupBytes = 0;
+                Save(batch, folder);
+                count++;
+            }
+
+            _logger.LogInformation("TaggerFin purged the backups of {Count} tag batches, {MB} MB", count, freed >> 20);
+            return $"Purged the backups of {count} batch{(count == 1 ? string.Empty : "es")}, {FormatBytes(freed)} freed.";
+        }
+        finally
+        {
+            _running.Release();
+        }
+    }
+
+    public static string FormatBytes(long bytes) => bytes >= 1L << 30
+        ? $"{bytes / (double)(1L << 30):0.0} GB"
+        : $"{bytes / (double)(1L << 20):0.0} MB";
+
+    /// <summary>The batches still kept, newest first. Prunes those past the retention first.</summary>
+    public List<TagBatch> Batches()
+    {
+        Prune();
+        if (!Directory.Exists(BackupRoot))
+        {
+            return [];
+        }
+
+        return Directory.GetDirectories(BackupRoot)
+            .Select(d => System.IO.Path.Combine(d, "batch.json"))
+            .Where(File.Exists)
+            .Select(f => JsonSerializer.Deserialize<TagBatch>(File.ReadAllText(f)))
+            .OfType<TagBatch>()
+            .Select(b =>
+            {
+                var files = System.IO.Path.Combine(BackupRoot, b.Id, "files");
+                b.BackupBytes = Directory.Exists(files)
+                    ? new DirectoryInfo(files).EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length)
+                    : 0;
+                return b;
+            })
+            .OrderByDescending(b => b.Created)
+            .ToList();
+    }
+
+    private async Task Guarded(Func<Task<string>> work)
+    {
+        string message;
+        try
+        {
+            message = await work().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            message = "Failed: " + ex.Message;
+            _logger.LogError(ex, "TaggerFin tag writing failed");
+        }
+        finally
+        {
+            _running.Release();
+        }
+
+        lock (_statusLock)
+        {
+            _status.Running = false;
+            _status.Finished = DateTime.Now;
+            _status.Progress = 100;
+            _status.Message = message;
+        }
+    }
+
+    private void SetStatus(RunStatus status)
+    {
+        lock (_statusLock)
+        {
+            _status = status;
+        }
+    }
+
+    private void Progress(double p, string message)
+    {
+        lock (_statusLock)
+        {
+            _status.Progress = p;
+            _status.Message = message;
+        }
+    }
+
+    private async Task<string> WriteAsync(string process, string[] fields, IReadOnlyList<Guid> albumIds)
+    {
+        var plugin = Plugin.Instance!;
+        var cfg = plugin.Configuration;
+        Prune();
+
+        var refused = new List<string>();
+        var albums = Resolve(process, albumIds, refused);
+        var started = DateTime.Now;
+        var batch = new TagBatch
+        {
+            Id = string.Format(CultureInfo.InvariantCulture, "{0:yyyyMMdd-HHmmss}-{1}", started, process.ToLowerInvariant()),
+            Created = started,
+            Process = process,
+            Fields = fields,
+            Expires = started.AddDays(Math.Max(1, cfg.TagBackupDays)),
+        };
+        var folder = System.IO.Path.Combine(BackupRoot, batch.Id);
+        Directory.CreateDirectory(folder);
+
+        // Room for a copy of every file, plus 1 GB to spare.
+        var needed = albums.SelectMany(Tracks).Select(t => new FileInfo(t.Path)).Where(f => f.Exists).Sum(f => f.Length);
+        var free = new DriveInfo(System.IO.Path.GetPathRoot(System.IO.Path.GetFullPath(folder))!).AvailableFreeSpace;
+        if (free < needed + (1L << 30))
+        {
+            Directory.Delete(folder, true);
+            return $"Not started: the backups need {needed / (1 << 20)} MB and only {free / (1 << 20)} MB is free.";
+        }
+
+        int done = 0, written = 0, unchanged = 0;
+        string? stop = null;
+        foreach (var album in albums)
+        {
+            var albumOk = true;
+            foreach (var track in Tracks(album))
+            {
+                try
+                {
+                    var result = WriteOne(track, album, fields, folder);
+                    if (result is null)
+                    {
+                        unchanged++;
+                        continue;
+                    }
+
+                    batch.Files.Add(result);
+                    written++;
+                }
+                catch (Exception ex) when (ex is TagLib.UnsupportedFormatException or TagLib.CorruptFileException)
+                {
+                    // Not a format the tag library writes: the file is left exactly as it was.
+                    _logger.LogInformation("TaggerFin left {File} alone: {Error}", track.Path, ex.Message);
+                }
+                catch (Exception ex)
+                {
+                    batch.Failed++;
+                    albumOk = false;
+                    stop = $"Stopped at {track.Path}: {ex.Message}";
+                    _logger.LogError(ex, "TaggerFin stopped writing tags at {File}", track.Path);
+                    break;
+                }
+            }
+
+            if (albumOk)
+            {
+                batch.Albums.Add(album.Id);
+                batch.AlbumNames.Add($"{album.AlbumArtists.FirstOrDefault()} - {album.Name}");
+                cfg.WrittenAlbums.RemoveAll(w => w.AlbumId == album.Id && w.Process == process);
+                cfg.WrittenAlbums.Add(new WrittenAlbum { AlbumId = album.Id, Process = process, Written = started, Batch = batch.Id });
+            }
+
+            // What the files look like now, for the picker.
+            lock (_scanLock)
+            {
+                ScanResults();
+                _scan![album.Id] = ScanAlbum(album);
+            }
+
+            done++;
+            Progress(100.0 * done / Math.Max(albums.Count, 1), $"Writing tags: album {done} of {albums.Count}, {written} files written");
+            Save(batch, folder);
+            if (stop is not null)
+            {
+                break;
+            }
+        }
+
+        batch.Message = (stop is null ? "Done" : stop) +
+            $". {written} files written in {batch.Albums.Count} albums, {unchanged} already matched" +
+            (refused.Count > 0 ? $", {refused.Count} albums refused (written before or not found)" : string.Empty) + ".";
+        Save(batch, folder);
+        SaveScan();
+        plugin.SaveConfiguration();
+        _logger.LogInformation("TaggerFin tag batch {Batch}: {Message}", batch.Id, batch.Message);
+        return batch.Message;
+    }
+
+    /// <summary>
+    /// Writes one file: backup, write, re-read, check. Returns null if it already matched. If the
+    /// check fails, the backup is copied back and an exception stops the batch.
+    /// </summary>
+    private BatchFile? WriteOne(Audio track, MusicAlbum album, string[] fields, string folder)
+    {
+        Dictionary<string, string> before;
+        List<FieldChange> changes;
+        using (var file = TagLib.File.Create(track.Path))
+        {
+            before = Snapshot(file);
+            changes = Plan(file, track, album, fields);
+        }
+
+        if (changes.Count == 0)
+        {
+            return null;
+        }
+
+        var backup = System.IO.Path.Combine(folder, "files", track.Path.TrimStart('/', '\\'));
+        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(backup)!);
+        File.Copy(track.Path, backup, overwrite: false);
+
+        var written = changes.Select(c => c.Field).ToArray();
+        try
+        {
+            using (var file = TagLib.File.Create(track.Path))
+            {
+                Apply(file, track, album, written);
+                file.Save();
+            }
+
+            using (var check = TagLib.File.Create(track.Path))
+            {
+                var after = Snapshot(check);
+                var unexpected = TagFields.UnexpectedChanges(before, after, written);
+                if (unexpected.Count > 0)
+                {
+                    throw new InvalidOperationException("other tags changed too (" + string.Join(", ", unexpected) + "); the file was put back");
+                }
+
+                var still = Plan(check, track, album, written);
+                if (still.Count > 0)
+                {
+                    throw new InvalidOperationException("the new values did not read back (" + string.Join(", ", still.Select(c => c.Field)) + "); the file was put back");
+                }
+            }
+        }
+        catch
+        {
+            File.Copy(backup, track.Path, overwrite: true);
+            throw;
+        }
+
+        var info = new FileInfo(track.Path);
+        return new BatchFile { Path = track.Path, Backup = backup, Size = info.Length, WrittenTicks = info.LastWriteTimeUtc.Ticks };
+    }
+
+    private string Undo(string batchId)
+    {
+        var plugin = Plugin.Instance!;
+        var folder = System.IO.Path.Combine(BackupRoot, System.IO.Path.GetFileName(batchId));
+        var path = System.IO.Path.Combine(folder, "batch.json");
+        if (!File.Exists(path))
+        {
+            return "That batch is gone (its backups were pruned or deleted).";
+        }
+
+        var batch = JsonSerializer.Deserialize<TagBatch>(File.ReadAllText(path))!;
+        if (batch.Undone)
+        {
+            return "That batch was already undone.";
+        }
+
+        if (batch.Purged)
+        {
+            return "That batch's backups were purged, so it can't be undone.";
+        }
+
+        int restored = 0, changedSince = 0, i = 0;
+        foreach (var f in batch.Files)
+        {
+            Progress(100.0 * i++ / Math.Max(batch.Files.Count, 1), $"Putting files back: {restored} of {batch.Files.Count}");
+            var info = new FileInfo(f.Path);
+
+            // Only if nothing changed the file since this batch wrote it.
+            if (info.Exists && info.Length == f.Size && info.LastWriteTimeUtc.Ticks == f.WrittenTicks && File.Exists(f.Backup))
+            {
+                File.Copy(f.Backup, f.Path, overwrite: true);
+                restored++;
+            }
+            else
+            {
+                changedSince++;
+                _logger.LogWarning("TaggerFin did not put back {File}: it changed after the batch", f.Path);
+            }
+        }
+
+        plugin.Configuration.WrittenAlbums.RemoveAll(w => w.Batch == batch.Id);
+        plugin.SaveConfiguration();
+        batch.Undone = true;
+        batch.Message += $" Undone {DateTime.Now:yyyy-MM-dd HH:mm}: {restored} files put back, {changedSince} left alone because they changed since.";
+        Save(batch, folder);
+        return $"Put back {restored} files" + (changedSince > 0 ? $"; {changedSince} had changed since and were left alone" : string.Empty) + ".";
+    }
+
+    private void Prune()
+    {
+        if (!Directory.Exists(BackupRoot))
+        {
+            return;
+        }
+
+        var days = Math.Max(1, Plugin.Instance!.Configuration.TagBackupDays);
+        foreach (var dir in Directory.GetDirectories(BackupRoot))
+        {
+            var path = System.IO.Path.Combine(dir, "batch.json");
+            var created = File.Exists(path)
+                ? JsonSerializer.Deserialize<TagBatch>(File.ReadAllText(path))?.Created ?? DateTime.MinValue
+                : Directory.GetCreationTime(dir);
+            if (created < DateTime.Now.AddDays(-days))
+            {
+                Directory.Delete(dir, true);
+                _logger.LogInformation("TaggerFin removed tag backups older than {Days} days: {Folder}", days, dir);
+            }
+        }
+    }
+
+    private static void Save(TagBatch batch, string folder) =>
+        File.WriteAllText(System.IO.Path.Combine(folder, "batch.json"), JsonSerializer.Serialize(batch, Json));
+
+    /// <summary>The albums asked for, minus those already written by this process (listed in <paramref name="refused"/>).</summary>
+    private List<MusicAlbum> Resolve(string process, IReadOnlyList<Guid> albumIds, List<string> refused)
+    {
+        var written = Plugin.Instance!.Configuration.WrittenAlbums.Where(w => w.Process == process).Select(w => w.AlbumId).ToHashSet();
+        var albums = new List<MusicAlbum>();
+        foreach (var id in albumIds.Distinct().Take(MaxAlbumsPerBatch))
+        {
+            if (_libraryManager.GetItemById(id) is not MusicAlbum album)
+            {
+                refused.Add($"{id}: not found");
+            }
+            else if (written.Contains(id))
+            {
+                refused.Add($"{album.Name}: written before");
+            }
+            else
+            {
+                albums.Add(album);
+            }
+        }
+
+        return albums;
+    }
+
+    private IEnumerable<Audio> Tracks(MusicAlbum album) => _libraryManager.GetItemList(new InternalItemsQuery
+    {
+        ParentId = album.Id,
+        IncludeItemTypes = [BaseItemKind.Audio],
+        Recursive = true,
+        IsVirtualItem = false,
+    }).OfType<Audio>().Where(t => !string.IsNullOrEmpty(t.Path) && File.Exists(t.Path));
+
+    internal static bool IsBadGenre(string genre) =>
+        genre.IndexOfAny([';', '|', '\0']) >= 0 || genre.Trim().Trim('(', ')').All(char.IsAsciiDigit);
+
+    /// <summary>The fields where the file differs from Jellyfin. A field Jellyfin has no value for is never planned.</summary>
+    private static List<FieldChange> Plan(TagLib.File file, Audio track, MusicAlbum album, IEnumerable<string> fields)
+    {
+        var tag = file.Tag;
+        var changes = new List<FieldChange>();
+        void Compare(string field, string inFile, string inJellyfin)
+        {
+            if (inJellyfin.Length > 0 && !string.Equals(inFile, inJellyfin, StringComparison.Ordinal))
+            {
+                changes.Add(new FieldChange { Field = field, InFile = inFile, InJellyfin = inJellyfin });
+            }
+        }
+
+        foreach (var field in fields)
+        {
+            switch (field)
+            {
+                case TagFields.AlbumArtists:
+                    Compare(field, TagFields.Join(tag.AlbumArtists), TagFields.Join(track.AlbumArtists));
+                    break;
+                case TagFields.Genres:
+                    // Never copy an obviously bad genre (several joined into one, or only a number) into a file:
+                    // fix it in Jellyfin first (the genre fixes and mapping do), and the file follows.
+                    if (!track.Genres.Any(IsBadGenre))
+                    {
+                        Compare(field, TagFields.Join(tag.Genres), TagFields.Join(track.Genres));
+                    }
+
+                    break;
+                case TagFields.Artists:
+                    Compare(field, TagFields.Join(tag.Performers), TagFields.Join(track.Artists));
+                    break;
+                case TagFields.Album:
+                    Compare(field, tag.Album ?? string.Empty, track.Album ?? string.Empty);
+                    break;
+                case TagFields.Title:
+                    Compare(field, tag.Title ?? string.Empty, track.Name ?? string.Empty);
+                    break;
+                case TagFields.Year:
+                    Compare(field, tag.Year == 0 ? string.Empty : tag.Year.ToString(CultureInfo.InvariantCulture),
+                        track.ProductionYear?.ToString(CultureInfo.InvariantCulture) ?? string.Empty);
+                    break;
+                case TagFields.Numbers:
+                    Compare(field, Numbers(tag.Track, tag.Disc), Numbers(track.IndexNumber, track.ParentIndexNumber, tag.Disc));
+                    break;
+                case TagFields.Cover:
+                    var cover = CoverPath(album);
+                    if (cover is not null)
+                    {
+                        var current = tag.Pictures.FirstOrDefault(p => p.Type == TagLib.PictureType.FrontCover);
+                        var mine = File.ReadAllBytes(cover);
+                        var same = current is not null && current.Data.Data.AsSpan().SequenceEqual(mine);
+                        if (!same)
+                        {
+                            changes.Add(new FieldChange
+                            {
+                                Field = field,
+                                InFile = current is null ? "no front cover" : $"front cover, {current.Data.Count / 1024} KB",
+                                InJellyfin = $"Jellyfin's cover, {mine.Length / 1024} KB",
+                            });
+                        }
+                    }
+
+                    break;
+            }
+        }
+
+        return changes;
+    }
+
+    private static string Numbers(uint track, uint disc) =>
+        track == 0 ? string.Empty : disc == 0 ? $"track {track}" : $"track {track}, disc {disc}";
+
+    /// <summary>Jellyfin's numbers, keeping the file's disc number where Jellyfin has none.</summary>
+    private static string Numbers(int? track, int? disc, uint fileDisc) =>
+        track is null or <= 0 ? string.Empty : Numbers((uint)track.Value, disc is > 0 ? (uint)disc.Value : fileDisc);
+
+    private static void Apply(TagLib.File file, Audio track, MusicAlbum album, string[] fields)
+    {
+        var tag = file.Tag;
+        foreach (var field in fields)
+        {
+            switch (field)
+            {
+                case TagFields.AlbumArtists:
+                    tag.AlbumArtists = [.. track.AlbumArtists];
+                    break;
+                case TagFields.Genres:
+                    tag.Genres = [.. track.Genres];
+                    break;
+                case TagFields.Artists:
+                    tag.Performers = [.. track.Artists];
+                    break;
+                case TagFields.Album:
+                    tag.Album = track.Album;
+                    break;
+                case TagFields.Title:
+                    tag.Title = track.Name;
+                    break;
+                case TagFields.Year:
+                    tag.Year = (uint)track.ProductionYear!.Value;
+                    break;
+                case TagFields.Numbers:
+                    tag.Track = (uint)track.IndexNumber!.Value;
+                    if (track.ParentIndexNumber is > 0)
+                    {
+                        tag.Disc = (uint)track.ParentIndexNumber.Value;
+                    }
+
+                    break;
+                case TagFields.Cover:
+                    var path = CoverPath(album)!;
+                    var picture = new TagLib.Picture(new TagLib.ByteVector(File.ReadAllBytes(path)))
+                    {
+                        Type = TagLib.PictureType.FrontCover,
+                        MimeType = path.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? "image/png" : "image/jpeg",
+                        Description = "Cover",
+                    };
+                    tag.Pictures = [picture, .. tag.Pictures.Where(p => p.Type != TagLib.PictureType.FrontCover)];
+                    break;
+            }
+        }
+    }
+
+    private static string? CoverPath(MusicAlbum album)
+    {
+        var path = album.GetImagePath(ImageType.Primary, 0);
+        return !string.IsNullOrEmpty(path) && File.Exists(path) ? path : null;
+    }
+
+    /// <summary>Everything the check compares, before and after a write.</summary>
+    internal static Dictionary<string, string> Snapshot(TagLib.File file)
+    {
+        var t = file.Tag;
+        string Hash(TagLib.IPicture p) => $"{p.Type}:{p.MimeType}:{Convert.ToHexString(SHA256.HashData(p.Data.Data))[..16]}";
+        var front = t.Pictures.FirstOrDefault(p => p.Type == TagLib.PictureType.FrontCover);
+        var props = file.Properties;
+        return new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["Title"] = t.Title ?? string.Empty,
+            ["Album"] = t.Album ?? string.Empty,
+            ["Performers"] = TagFields.Join(t.Performers),
+            ["AlbumArtists"] = TagFields.Join(t.AlbumArtists),
+            ["Genres"] = TagFields.Join(t.Genres),
+            ["Composers"] = TagFields.Join(t.Composers),
+            ["Year"] = t.Year.ToString(CultureInfo.InvariantCulture),
+            ["Track"] = $"{t.Track}/{t.TrackCount}",
+            ["Disc"] = $"{t.Disc}/{t.DiscCount}",
+            ["Comment"] = t.Comment ?? string.Empty,
+            ["Lyrics"] = t.Lyrics ?? string.Empty,
+            ["Copyright"] = t.Copyright ?? string.Empty,
+            ["MusicBrainzTrackId"] = t.MusicBrainzTrackId ?? string.Empty,
+            ["MusicBrainzReleaseId"] = t.MusicBrainzReleaseId ?? string.Empty,
+            ["MusicBrainzArtistId"] = t.MusicBrainzArtistId ?? string.Empty,
+            ["MusicBrainzReleaseArtistId"] = t.MusicBrainzReleaseArtistId ?? string.Empty,
+            ["MusicBrainzReleaseGroupId"] = t.MusicBrainzReleaseGroupId ?? string.Empty,
+            ["FrontCover"] = front is null ? string.Empty : Hash(front),
+            ["OtherPictures"] = string.Join(",", t.Pictures.Where(p => p.Type != TagLib.PictureType.FrontCover).Select(Hash)),
+            ["Duration"] = props is null ? string.Empty : ((long)props.Duration.TotalMilliseconds / 100).ToString(CultureInfo.InvariantCulture),
+            ["Audio"] = props is null ? string.Empty : $"{props.AudioBitrate}/{props.AudioSampleRate}/{props.AudioChannels}",
+        };
+    }
+}

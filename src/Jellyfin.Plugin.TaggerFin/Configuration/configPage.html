@@ -1,0 +1,1951 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>TaggerFin</title>
+</head>
+<body>
+<div id="TaggerFinConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-checkbox,emby-textarea">
+    <div data-role="content">
+        <div class="content-primary">
+            <h2 class="sectionTitle">TaggerFin</h2>
+            <p>Gives every album artist in your music library the artist's own MusicBrainz name, so per-album
+                spellings (<i>(hed) Planet Earth</i>, <i>Hed PE</i>, <i>(həd) p.e.</i>) become one artist.
+                It also tidies genres. Your music files are never changed unless you turn on <b>Write tags</b>.</p>
+
+            <style>
+                #TaggerFinConfigPage .au-tabs { display:flex; gap:.5em; margin:1em 0 1.5em; border-bottom:1px solid rgba(255,255,255,.15); }
+                #TaggerFinConfigPage .au-tab { background:none; border:0; color:inherit; padding:.6em 1.2em; cursor:pointer; font-size:1.05em; opacity:.7; border-bottom:3px solid transparent; }
+                #TaggerFinConfigPage .au-tab.active { opacity:1; border-bottom-color:#00a4dc; }
+                #TaggerFinConfigPage .au-bar { display:flex; flex-wrap:wrap; gap:.6em; align-items:center; margin-bottom:1em; }
+                #TaggerFinConfigPage .au-bar input[type=search], #TaggerFinConfigPage .au-bar select { padding:.45em .6em; background:rgba(255,255,255,.08); color:inherit; border:1px solid rgba(255,255,255,.2); border-radius:.25em; }
+                #TaggerFinConfigPage .au-bar select option { color:#000; }
+                #TaggerFinConfigPage table.au-list { width:100%; border-collapse:collapse; }
+                #TaggerFinConfigPage table.au-list th, #TaggerFinConfigPage table.au-list td { text-align:left; padding:.45em .6em; border-bottom:1px solid rgba(255,255,255,.08); vertical-align:top; }
+                #TaggerFinConfigPage table.au-list th { opacity:.7; font-weight:normal; }
+                #TaggerFinConfigPage tr.au-skipped td:not(.au-skipcell):not(.au-actions) { opacity:.4; text-decoration:line-through; }
+                #TaggerFinConfigPage td.au-num { text-align:right; white-space:nowrap; }
+                #TaggerFinConfigPage .au-pager { display:flex; gap:.6em; align-items:center; justify-content:center; margin:1em 0; }
+                #TaggerFinConfigPage .au-muted { opacity:.65; font-size:.9em; }
+                #TaggerFinConfigPage .au-status { margin:.5em 0 1em; min-height:1.4em; }
+                #TaggerFinConfigPage .au-bar input[type=text], #TaggerFinConfigPage .au-field input { padding:.45em .6em; background:rgba(255,255,255,.08); color:inherit; border:1px solid rgba(255,255,255,.2); border-radius:.25em; }
+                #TaggerFinConfigPage .au-field { display:block; }
+                #TaggerFinConfigPage .au-field input { width:100%; box-sizing:border-box; margin-top:.3em; }
+                #TaggerFinConfigPage .au-link { background:none; border:0; color:#00a4dc; cursor:pointer; padding:0 .4em; font:inherit; }
+                #TaggerFinConfigPage .au-btn { display:inline-block; margin:.1em .2em; padding:.3em .8em; font:inherit; font-size:.9em; color:#fff; white-space:nowrap; cursor:pointer;
+                    background:rgba(0,164,220,.18); border:1px solid rgba(0,164,220,.6); border-radius:.3em; transition:background .15s; }
+                #TaggerFinConfigPage .au-btn:hover { background:rgba(0,164,220,.4); }
+                #TaggerFinConfigPage .au-btn.au-danger { background:rgba(220,60,60,.12); border-color:rgba(220,60,60,.6); }
+                #TaggerFinConfigPage .au-btn.au-danger:hover { background:rgba(220,60,60,.35); }
+                #TaggerFinConfigPage .au-actions { white-space:nowrap; }
+                #TaggerFinConfigPage input.au-skip { width:1.2em; height:1.2em; cursor:pointer; }
+                #TaggerFinConfigPage .au-chip { display:inline-block; padding:.1em .55em; margin:.1em .2em .1em 0; border-radius:1em; background:rgba(255,255,255,.1); font-size:.9em; white-space:nowrap; }
+                #TaggerFinConfigPage .au-chip.au-mine { background:rgba(0,164,220,.3); }
+                #TaggerFinConfigPage .au-genre-list { max-height:22em; overflow:auto; margin:.8em 0; padding:.3em .6em; background:rgba(255,255,255,.04); border-radius:.3em; }
+                #TaggerFinConfigPage .au-genre-list label { display:flex; gap:.6em; align-items:center; padding:.25em 0; cursor:pointer; }
+                #TaggerFinConfigPage .au-genre-list .au-count { margin-left:auto; opacity:.6; font-size:.9em; }
+                #TaggerFinConfigPage .au-kindtoggle button, #TaggerFinConfigPage .au-viewtoggle button { background:none; border:1px solid rgba(255,255,255,.25); color:inherit; padding:.35em .9em; cursor:pointer; }
+                #TaggerFinConfigPage .au-kindtoggle button.active, #TaggerFinConfigPage .au-viewtoggle button.active { background:rgba(0,164,220,.35); border-color:#00a4dc; }
+                #TaggerFinConfigPage .au-kindtoggle button:first-child, #TaggerFinConfigPage .au-viewtoggle button:first-child { border-radius:.3em 0 0 .3em; }
+                #TaggerFinConfigPage .au-kindtoggle button:last-child, #TaggerFinConfigPage .au-viewtoggle button:last-child { border-radius:0 .3em .3em 0; border-left:0; }
+                #TaggerFinConfigPage .au-editor { display:flex; border:1px solid rgba(255,255,255,.2); border-radius:.3em; background:#151515; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace; font-size:14px; line-height:21px; overflow:hidden; }
+                #TaggerFinConfigPage .au-gutter { padding:10px 0; min-width:3.5em; text-align:right; color:#6e7681; background:#1c1c1c; border-right:1px solid rgba(255,255,255,.1); user-select:none; overflow:hidden; }
+                #TaggerFinConfigPage .au-gutter div { padding:0 .7em 0 .5em; height:21px; }
+                #TaggerFinConfigPage .au-gutter div.au-cur { color:#e6edf3; background:rgba(255,255,255,.06); }
+                #TaggerFinConfigPage .au-gutter div.au-bad { color:#ff7b72; background:rgba(255,80,80,.15); font-weight:bold; }
+                #TaggerFinConfigPage .au-gutter div.au-note { color:#57606a; }
+                #TaggerFinConfigPage textarea.au-code { flex:1; min-height:32em; height:32em; resize:vertical; margin:0; padding:10px 12px; border:0; outline:none; background:transparent; color:#e6edf3; font:inherit; line-height:21px; white-space:pre; overflow:auto; tab-size:4; caret-color:#00a4dc; }
+                #TaggerFinConfigPage .au-problems { margin:.6em 0; color:#ff7b72; font-family:ui-monospace,Menlo,Consolas,monospace; font-size:.9em; }
+                #TaggerFinConfigPage .au-problems a { color:inherit; cursor:pointer; text-decoration:underline; }
+                #TaggerFinConfigPage .au-editorbar { display:flex; gap:.6em; align-items:center; flex-wrap:wrap; margin:.6em 0; }
+                #TaggerFinConfigPage .au-ok { color:#7ee787; }
+                #TaggerFinConfigPage .au-suggest { margin:.5em 0; }
+                #TaggerFinConfigPage .au-suggest button { margin:.15em .2em; padding:.2em .6em; border-radius:1em; border:1px dashed rgba(126,231,135,.6); background:transparent; color:inherit; cursor:pointer; }
+                #TaggerFinConfigPage .au-suggest button:hover { background:rgba(126,231,135,.12); }
+                #TaggerFinConfigPage .au-suggest .au-count { margin-left:.4em; }
+                #TaggerFinConfigPage .au-lookalikes { margin:.6em 0 1em; padding:.5em .8em; border:1px solid rgba(255,166,87,.4); border-radius:.3em; background:rgba(255,166,87,.06); }
+                #TaggerFinConfigPage .au-lookalikes summary { cursor:pointer; }
+                #TaggerFinConfigPage .au-lookgroup { padding:.4em 0; border-bottom:1px solid rgba(255,255,255,.07); }
+                #TaggerFinConfigPage .au-kind { display:inline-block; min-width:3.5em; font-size:.8em; padding:0 .4em; border-radius:.8em; text-align:center; margin-right:.5em; }
+                #TaggerFinConfigPage .au-kind.same { background:rgba(255,123,114,.25); }
+                #TaggerFinConfigPage .au-kind.near { background:rgba(255,166,87,.2); }
+                #TaggerFinConfigPage .au-flag { color:#ffa657; font-size:.85em; padding:0 0 .2em; }
+                #TaggerFinConfigPage .au-warn { border-left:4px solid #e3a008; background:rgba(227,160,8,.1); padding:.8em 1em; margin:.5em 0 1em; border-radius:.2em; line-height:1.5; }
+                #TaggerFinConfigPage .au-otherfields label { margin-right:1em; white-space:nowrap; }
+                #TaggerFinConfigPage .au-filebox { border:1px solid rgba(255,255,255,.12); border-radius:.3em; margin:.4em 0; padding:.4em .7em; font-size:.92em; }
+                #TaggerFinConfigPage .au-filebox .au-path { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:.85em; opacity:.75; word-break:break-all; }
+                #TaggerFinConfigPage .au-old { color:#ff7b72; text-decoration:line-through; }
+                #TaggerFinConfigPage .au-new { color:#7ee787; }
+                #TaggerFinConfigPage .au-subtabs { display:flex; flex-wrap:wrap; gap:.3em; margin:.2em 0 .8em; border-bottom:1px solid rgba(255,255,255,.12); }
+                #TaggerFinConfigPage .au-subtabs button { background:none; border:0; border-bottom:2px solid transparent; color:inherit; padding:.5em 1em; cursor:pointer; opacity:.7; font:inherit; }
+                #TaggerFinConfigPage .au-subtabs button.active { border-bottom-color:#00a4dc; opacity:1; font-weight:bold; }
+                #TaggerFinConfigPage .au-rulebadge { color:#7ee787; opacity:.85; }
+                #TaggerFinConfigPage .au-mapgrid { display:grid; grid-template-columns:minmax(0,2fr) minmax(16em,1fr); gap:1.2em; align-items:start; }
+                @media (max-width: 60em) { #TaggerFinConfigPage .au-mapgrid { grid-template-columns:1fr; } }
+                #TaggerFinConfigPage .au-genrelist { max-height:36em; overflow:auto; background:rgba(255,255,255,.04); border-radius:.3em; padding:.3em .5em; }
+                #TaggerFinConfigPage .au-genrerow { display:flex; gap:.5em; align-items:baseline; padding:.15em 0; border-bottom:1px solid rgba(255,255,255,.05); }
+                #TaggerFinConfigPage .au-genrerow .au-link { padding:0; text-align:left; }
+                #TaggerFinConfigPage .au-genrerow .au-maps { margin-left:auto; color:#7ee787; font-size:.9em; text-align:right; }
+                #TaggerFinConfigPage .au-example { background:#151515; border:1px solid rgba(255,255,255,.15); border-radius:.3em; padding:.7em 1em; font-size:13px; line-height:1.6; overflow:auto; }
+                #TaggerFinConfigPage .au-example .au-c { color:#6e7681; }
+                #TaggerFinConfigPage .au-field select { width:100%; box-sizing:border-box; margin-top:.3em; padding:.45em .6em; background:rgba(255,255,255,.08); color:inherit; border:1px solid rgba(255,255,255,.2); border-radius:.25em; }
+                #TaggerFinConfigPage .au-field select option { color:#000; }
+                #TaggerFinConfigPage dialog { box-sizing:border-box; }
+                #TaggerFinConfigPage .au-scroll { overflow-x:auto; max-width:100%; -webkit-overflow-scrolling:touch; }
+                #TaggerFinConfigPage .au-tabs { overflow-x:auto; }
+                #TaggerFinConfigPage .au-tab { flex:none; }
+                #TaggerFinConfigPage .au-pager { flex-wrap:wrap; }
+                #TaggerFinConfigPage .au-top { margin-top:.35em; }
+                #TaggerFinConfigPage .au-top .au-chip { background:transparent; border:1px dashed rgba(126,231,135,.6); }
+                #TaggerFinConfigPage .au-menu { max-height:14em; overflow:auto; margin-top:.3em; border:1px solid rgba(255,255,255,.2); border-radius:.3em; background:#2a2a2a; }
+                #TaggerFinConfigPage .au-menu button { display:flex; gap:.6em; width:100%; padding:.55em .7em; background:none; border:0; color:inherit; font:inherit; text-align:left; cursor:pointer; }
+                #TaggerFinConfigPage .au-menu button:hover, #TaggerFinConfigPage .au-menu button.au-on { background:rgba(0,164,220,.3); }
+                #TaggerFinConfigPage .au-menu .au-count { margin-left:auto; opacity:.6; font-size:.9em; }
+                #TaggerFinConfigPage .au-filterwrap { position:relative; }
+                #TaggerFinConfigPage .au-filtermenu { position:absolute; z-index:20; left:0; right:0; top:100%; max-width:46em; box-sizing:border-box; max-height:70vh; overflow:auto; padding:.8em 1em; background:#252525; color:#eee; border:1px solid rgba(255,255,255,.25); border-radius:.4em; box-shadow:0 .5em 2em rgba(0,0,0,.6); }
+                #TaggerFinConfigPage .au-filtermenu[hidden], #TaggerFinConfigPage .au-menu[hidden] { display:none; }
+                #TaggerFinConfigPage .au-filtergrid { display:grid; grid-template-columns:repeat(auto-fit,minmax(13em,1fr)); gap:.8em 1.2em; }
+                #TaggerFinConfigPage .au-filtergrid h4 { margin:0 0 .3em; }
+                #TaggerFinConfigPage .au-filtergrid input[type=search] { width:100%; box-sizing:border-box; padding:.4em .6em; background:rgba(255,255,255,.08); color:inherit; border:1px solid rgba(255,255,255,.2); border-radius:.25em; }
+                #TaggerFinConfigPage .au-filteropts { max-height:13em; overflow:auto; }
+                #TaggerFinConfigPage .au-filteropts label { display:flex; gap:.6em; align-items:center; padding:.3em 0; cursor:pointer; }
+                #TaggerFinConfigPage .au-filteropts .au-count { margin-left:auto; opacity:.6; font-size:.9em; }
+                #TaggerFinConfigPage .au-filterfoot { position:sticky; bottom:-.8em; display:flex; gap:.5em; justify-content:flex-end; margin-top:.8em; padding:.5em 0; background:#252525; }
+                #TaggerFinConfigPage .au-filterchips button { margin:0 .3em .6em 0; padding:.25em .7em; border-radius:1em; border:1px solid #00a4dc; background:rgba(0,164,220,.25); color:inherit; font:inherit; font-size:.9em; cursor:pointer; }
+                @media (max-width: 60em) { #TaggerFinConfigPage table.au-wide { min-width:48em; } }
+            </style>
+
+            <div class="au-tabs">
+                <button type="button" class="au-tab active" data-tab="albumartists">Album artists</button>
+                <button type="button" class="au-tab" data-tab="genres">Genres</button>
+                <button type="button" class="au-tab" data-tab="rules">Rules</button>
+                <button type="button" class="au-tab" data-tab="tags">Write tags</button>
+                <button type="button" class="au-tab" data-tab="settings">Settings</button>
+            </div>
+
+            <div class="au-status" id="TaggerFinStatus"></div>
+
+            <div class="au-panel" data-panel="albumartists">
+                <p class="au-muted">Renames the last album-artist run found. Every rename is ticked to <b>apply</b>; untick one to keep
+                    the old spelling. That is saved straight away, and every later run (including the automatic ones) leaves it alone.
+                    <b>Preview</b> refreshes this list without changing anything. <b>Apply</b> renames album artists in Jellyfin.</p>
+                <details class="au-lookalikes">
+                    <summary><b>Look-alikes</b> <span class="au-muted" id="AuLookCount">: names Jellyfin keeps as separate artists that look like one</span></summary>
+                    <p class="au-muted">Album artist names that are the same apart from case, accents, punctuation or spaces (<i>same</i>), or a letter
+                        or two apart (<i>near</i>: check these, they can be different artists). <b>Merge into this</b> makes manual rules that turn
+                        the other spellings into that one; they then show in the list above, ticked, for you to Apply.</p>
+                    <div id="AuLookList"></div>
+                </details>
+                <div class="au-bar">
+                    <button is="emby-button" type="button" class="raised emby-button au-run" data-scope="AlbumArtists" data-apply="false"><span>Preview</span></button>
+                    <button is="emby-button" type="button" class="raised button-submit emby-button au-run" data-scope="AlbumArtists" data-apply="true"><span>Apply</span></button>
+                    <button is="emby-button" type="button" class="raised emby-button au-run" data-scope="NfoFiles" data-apply="true" title="Put the album artists Jellyfin has now into every album.nfo, including changes applied before"><span>Write NFO files</span></button>
+                    <input type="search" class="au-search" placeholder="Search names" />
+                    <select class="au-show"><option value="all">All</option><option value="active">Ticked (will apply)</option><option value="skipped">Unticked (skipped)</option></select>
+                    <select class="au-size"><option>10</option><option selected>20</option><option>50</option><option>100</option></select>
+                    <span class="au-muted">per page</span>
+                    <span style="margin-left:auto"></span>
+                    <button is="emby-button" type="button" class="raised emby-button au-bulk" data-skip="false"><span>Select all</span></button>
+                    <button is="emby-button" type="button" class="raised emby-button au-bulk" data-skip="true"><span>Deselect all</span></button>
+                </div>
+                <div class="au-summary au-muted"></div>
+                <div class="au-scroll"><table class="au-list au-wide">
+                    <thead><tr><th><input type="checkbox" class="au-skip au-pagebox" title="Tick or untick every row on this page" checked /> Apply</th><th>Old spelling</th><th>Becomes</th><th>How it matched</th><th class="au-num">Credits</th><th></th></tr></thead>
+                    <tbody></tbody>
+                </table></div>
+                <div class="au-pager"></div>
+            </div>
+
+            <div class="au-panel" data-panel="genres" style="display:none">
+                <div class="au-subtabs">
+                    <button type="button" data-show="notdone" class="active">Not done</button>
+                    <button type="button" data-show="pending">Chosen, not applied</button>
+                    <button type="button" data-show="applied">Applied</button>
+                    <button type="button" data-show="all">All artists</button>
+                    <button type="button" data-show="skipped">Unticked</button>
+                </div>
+                <p class="au-muted au-subhelp"></p>
+                <p class="au-muted">Every album artist, the genres their albums and songs would get, and the genres those albums have now.
+                    Press <b>Choose genres…</b> to pick the genres yourself from everything on the artist's albums (say, just
+                    <i>Melodic Death Metal</i> for every Arch Enemy album). Otherwise each album keeps its own genres, with your <b>Genre mapping</b> (Rules tab) applied, or takes the
+                    artist page's if <i>Use the artist page's genres</i> is on.
+                    Untick <b>Apply</b> to leave an artist's albums with their own genres. <b>Preview</b> refreshes this list;
+                    <b>Apply</b> sets the genres in Jellyfin. Your choices also reach new albums automatically after each scan.</p>
+                <div class="au-bar">
+                    <button is="emby-button" type="button" class="raised emby-button au-run" data-scope="Genres" data-apply="false"><span>Preview</span></button>
+                    <button is="emby-button" type="button" class="raised button-submit emby-button au-run" data-scope="Genres" data-apply="true"><span>Apply</span></button>
+                    <input type="search" class="au-search" placeholder="Search artists or genres" />
+                    <select class="au-show" style="display:none">
+                        <option value="notdone" selected>Not done</option>
+                        <option value="pending">Chosen, not applied</option>
+                        <option value="applied">Applied</option>
+                        <option value="all">All artists</option>
+                        <option value="skipped">Unticked (skipped)</option>
+                    </select>
+                    <select class="au-size"><option>10</option><option selected>20</option><option>50</option><option>100</option></select>
+                    <span class="au-muted">per page</span>
+                    <span style="margin-left:auto"></span>
+                    <button is="emby-button" type="button" class="raised emby-button au-bulk" data-skip="false"><span>Select all</span></button>
+                    <button is="emby-button" type="button" class="raised emby-button au-bulk" data-skip="true"><span>Deselect all</span></button>
+                </div>
+                <div class="au-summary au-muted"></div>
+                <div class="au-scroll"><table class="au-list au-wide">
+                    <thead><tr><th><input type="checkbox" class="au-skip au-pagebox" title="Tick or untick every row on this page" checked /> Apply</th><th>Album artist</th><th>Genres to set</th><th>Genres on their albums now</th><th class="au-num">Albums changing</th><th class="au-num">Songs</th><th></th></tr></thead>
+                    <tbody></tbody>
+                </table></div>
+                <div class="au-pager"></div>
+            </div>
+
+            <div class="au-panel" data-panel="rules" style="display:none">
+                <div class="au-bar">
+                    <span class="au-kindtoggle"><button type="button" data-kind="artists" class="active">Album artist rules</button><button type="button" data-kind="genres">Genre rules</button><button type="button" data-kind="map">Genre mapping</button></span>
+                </div>
+                <div class="au-kind-artists">
+                <p class="au-muted">Your own names for album artists. A rule wins over MusicBrainz, so use one when you disagree
+                    with the name MusicBrainz gives. <a href="#" class="au-rules-help">How manual rules work</a></p>
+                <div class="au-bar">
+                    <span class="au-viewtoggle"><button type="button" data-view="table" class="active">Table</button><button type="button" data-view="text">Text editor</button></span>
+                </div>
+                <div class="au-rules-table">
+                <div class="au-bar">
+                    <input type="text" id="AuNewVariant" placeholder="Old spelling, e.g. Tarja Turunen" style="flex:1;min-width:12em" />
+                    <span>⇒</span>
+                    <input type="text" id="AuNewCanonical" list="AuNameList" placeholder="Becomes, e.g. Tarja Turunen" style="flex:1;min-width:12em" />
+                    <button is="emby-button" type="button" id="AuAddRule" class="raised button-submit emby-button"><span>Add rule</span></button>
+                </div>
+                <div class="au-bar">
+                    <input type="search" class="au-search" placeholder="Search rules" />
+                    <select class="au-size"><option>10</option><option selected>20</option><option>50</option><option>100</option></select>
+                    <span class="au-muted">per page</span>
+                </div>
+                <div class="au-summary au-muted"></div>
+                <div class="au-scroll"><table class="au-list">
+                    <thead><tr><th>Old spelling</th><th>Becomes</th><th></th></tr></thead>
+                    <tbody></tbody>
+                </table></div>
+                <div class="au-pager"></div>
+                </div>
+                <div class="au-rules-text" style="display:none">
+                    <div class="au-editorbar">
+                        <button is="emby-button" type="button" id="AuTextSave" class="raised button-submit emby-button"><span>Save</span></button>
+                        <button is="emby-button" type="button" id="AuTextRevert" class="raised emby-button"><span>Revert</span></button>
+                        <span class="au-muted" id="AuTextInfo"></span>
+                        <span class="au-muted" style="margin-left:auto">One rule per line: <code>old spelling =&gt; Name</code> · <code>#</code> starts a note · Ctrl+S saves</span>
+                    </div>
+                    <div class="au-editor">
+                        <div class="au-gutter" id="AuGutter"></div>
+                        <textarea class="au-code" id="AuCode" wrap="off" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
+                    </div>
+                    <div class="au-problems" id="AuProblems"></div>
+                </div>
+                </div>
+                <div class="au-kind-genres" style="display:none">
+                    <p class="au-muted">The genres you chose for an artist. Every album and song by that artist gets exactly these,
+                        on the Genres tab's Apply and on new albums after each scan. Pick them from the genres that already
+                        exist on the artist's albums.</p>
+                    <div class="au-bar">
+                        <input type="text" id="AuGenreRuleArtist" list="AuNameList" placeholder="Album artist, e.g. Arch Enemy" style="flex:1;min-width:14em" />
+                        <button is="emby-button" type="button" id="AuGenreRuleAdd" class="raised button-submit emby-button"><span>Choose genres…</span></button>
+                    </div>
+                    <div class="au-muted" id="AuGenreRuleSummary"></div>
+                    <div class="au-scroll"><table class="au-list">
+                        <thead><tr><th>Album artist</th><th>Genres</th><th>On their albums now</th><th></th></tr></thead>
+                        <tbody id="AuGenreRuleBody"></tbody>
+                    </table></div>
+                </div>
+                <div class="au-kind-map" style="display:none">
+                    <p class="au-muted">Rules for genre names, used on every album and song. One per line:</p>
+                    <pre class="au-example"><span class="au-c"># rename: these genres, in any case, become that</span>
+metal =&gt; Metal
+hip hop, hiphop =&gt; Hip-Hop
+<span class="au-c"># add: any genre with one of these words also gets the genre after +</span>
+melodic, death, black, thrash, doom =&gt; +Metal
+grunge, alternative =&gt; +Rock</pre>
+                    <p class="au-muted">Renames run first, then <i>Capitalise lower-case genres</i> (Settings), then additions. A word
+                        on the left of a <b>+</b> rule matches whole words, so <code>death</code> catches <i>Melodic Death Metal</i>
+                        but not <i>Deathcore</i>; write <code>deathcore</code> too if you want it. <b>Save</b> fills the Genres
+                        tab's list with what the mapping changes, ticked; press <b>Apply</b> there, or untick what you don't want.
+                        Genres you pick yourself with <b>Choose genres…</b> are final: ticking a genre there adds what these
+                        rules give it, and you can untick that.</p>
+                    <div class="au-mapgrid">
+                        <div>
+                            <div class="au-editorbar">
+                                <button is="emby-button" type="button" id="AuMapSave" class="raised button-submit emby-button"><span>Save</span></button>
+                                <button is="emby-button" type="button" id="AuMapRevert" class="raised emby-button"><span>Revert</span></button>
+                                <span class="au-muted" id="AuMapInfo"></span>
+                            </div>
+                            <div class="au-editor">
+                                <div class="au-gutter" id="AuMapGutter"></div>
+                                <textarea class="au-code" id="AuMapCode" wrap="off" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
+                            </div>
+                            <div class="au-problems" id="AuMapProblems"></div>
+                            <div class="au-bar" style="margin-top:.8em">
+                                <span class="au-muted">Try it:</span>
+                                <input type="text" id="AuMapTryIn" placeholder="genres, comma separated: melodic death metal, grunge" style="flex:1;min-width:14em" />
+                            </div>
+                            <div id="AuMapTryOut" style="min-height:1.6em"></div>
+                        </div>
+                        <div>
+                            <input type="search" id="AuMapSearch" placeholder="Search your genres" style="width:100%;box-sizing:border-box" />
+                            <label class="au-muted" style="display:block;margin-top:.4em"><input type="checkbox" id="AuMapBad" /> Problems only (numbers, several genres in one, odd spellings)</label>
+                            <div class="au-muted" id="AuMapGenreCount" style="margin:.4em 0"></div>
+                            <div class="au-genrelist" id="AuMapGenres"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="au-panel" data-panel="tags" style="display:none">
+                <div class="au-warn">
+                    <b>This writes into your music files.</b> Everything else in TaggerFin changes only Jellyfin. Here you copy
+                    what Jellyfin has now into the files' own tags, a batch of up to <span class="au-tagmax">50</span> albums at a time
+                    that you pick yourself. Every batch is previewed file by file. Every file is copied to a backup first and
+                    re-read after writing; if anything other than the chosen fields changed, the file is put back and the batch
+                    stops. A field Jellyfin has no value for is never blanked. Undo puts a whole batch back.
+                </div>
+                    <h3 style="margin-bottom:.3em">Where things stand</h3>
+                    <div class="au-bar">
+                        <button is="emby-button" type="button" id="AuTagScan" class="raised emby-button"><span>Scan files</span></button>
+                        <span class="au-muted">Reads every file's tags (changes nothing) and compares them with what Jellyfin has now, after your rules and applies, and with album.nfo.</span>
+                    </div>
+                    <div id="AuTagScanSummary" class="au-muted"></div>
+
+                <div class="au-tagoff" style="display:none">
+                    <p class="au-muted">Writing is <b>off</b>. You can still browse albums, see how their files compare and preview a batch;
+                        nothing is written until you turn writing on here.</p>
+                    <label class="au-field"><input type="checkbox" id="AuTagAgree" /> I understand this changes my music files.</label>
+                    <div class="au-bar">
+                        <span class="au-muted">Keep backups for</span>
+                        <input type="number" id="AuTagDays" min="1" max="3650" value="30" style="width:5em" />
+                        <span class="au-muted">days (in the plugin's folder under Jellyfin's config)</span>
+                        <button is="emby-button" type="button" id="AuTagEnable" class="raised button-submit emby-button"><span>Turn on writing tags</span></button>
+                    </div>
+                </div>
+                <div class="au-tagon">
+                    <div class="au-subtabs au-process">
+                        <button type="button" data-process="NamesGenres" class="active">Album artist &amp; genres</button>
+                        <button type="button" data-process="Other">Other fields</button>
+                    </div>
+                    <p class="au-muted au-processhelp"></p>
+                    <div class="au-bar au-otherfields" style="display:none">
+                        <label><input type="checkbox" value="Artists" /> Artist (performers, feat.)</label>
+                        <label><input type="checkbox" value="Cover" /> Cover art</label>
+                        <label><input type="checkbox" value="Album" /> Album title</label>
+                        <label><input type="checkbox" value="Title" /> Track title</label>
+                        <label><input type="checkbox" value="Year" /> Year</label>
+                        <label><input type="checkbox" value="Numbers" /> Track &amp; disc numbers</label>
+                    </div>
+
+                    <h3 style="margin-bottom:.3em">1. Pick albums</h3>
+                    <div class="au-filterwrap">
+                    <div class="au-bar">
+                        <input type="search" id="AuTagSearch" placeholder="Search albums or album artists" style="flex:1;min-width:14em" />
+                        <button is="emby-button" type="button" id="AuTagFilter" class="raised emby-button" aria-expanded="false" aria-controls="AuTagFilterMenu"><span>Filters ▾</span></button>
+                        <select id="AuTagShow">
+                            <option value="new" selected>Not written yet (all)</option>
+                            <option value="needs">Needs tagging (scanned, files differ)</option>
+                            <option value="unscanned">Not scanned yet</option>
+                            <option value="insync">Files already match</option>
+                            <option value="written">Written before</option>
+                        </select>
+                        <button is="emby-button" type="button" id="AuTagPageAll" class="raised emby-button"><span>Select this page</span></button>
+                        <button is="emby-button" type="button" id="AuTagClear" class="raised emby-button"><span>Clear selection</span></button>
+                        <span class="au-muted" id="AuTagPicked"></span>
+                    </div>
+                    <div id="AuTagFilterMenu" class="au-filtermenu" hidden>
+                        <div class="au-filtergrid">
+                            <div data-group="Artists"><h4>Album artist</h4><input type="search" placeholder="Find an artist" /><div class="au-filteropts"></div></div>
+                            <div data-group="Genres"><h4>Genre</h4><input type="search" placeholder="Find a genre" /><div class="au-filteropts"></div></div>
+                            <div data-group="Decades"><h4>Decade</h4><div class="au-filteropts"></div></div>
+                            <div data-group="Fields"><h4>Files differ in</h4><div class="au-filteropts"></div></div>
+                            <div data-group="Nfo"><h4>album.nfo</h4><div class="au-filteropts"></div></div>
+                        </div>
+                        <div class="au-filterfoot">
+                            <button type="button" class="au-btn" id="AuTagFilterClear">Clear filters</button>
+                            <button type="button" class="au-btn" id="AuTagFilterDone">Done</button>
+                        </div>
+                    </div>
+                    </div>
+                    <div id="AuTagFilterChips" class="au-filterchips"></div>
+                    <div class="au-scroll"><table class="au-list au-wide">
+                        <thead><tr><th></th><th>Album artist</th><th>Album</th><th class="au-num">Year</th><th>Files vs Jellyfin</th><th>album.nfo</th><th></th></tr></thead>
+                        <tbody id="AuTagAlbums"></tbody>
+                    </table></div>
+                    <div class="au-pager" id="AuTagPager"></div>
+
+                    <h3 style="margin-bottom:.3em">2. Preview</h3>
+                    <div class="au-bar">
+                        <button is="emby-button" type="button" id="AuTagPreview" class="raised emby-button"><span>Preview selected albums</span></button>
+                        <span class="au-muted" id="AuTagSummary"></span>
+                    </div>
+                    <div id="AuTagFiles"></div>
+
+                    <h3 style="margin-bottom:.3em">3. Write</h3>
+                    <div class="au-bar">
+                        <button is="emby-button" type="button" id="AuTagWrite" class="raised button-submit emby-button" disabled><span>Write tags…</span></button>
+                        <span class="au-muted" id="AuTagWriteHelp">Preview first. You will be asked twice.</span>
+                    </div>
+
+                    <h3 style="margin-bottom:.3em">Batches</h3>
+                    <div class="au-bar">
+                        <span class="au-muted" id="AuTagRetention"></span>
+                        <button is="emby-button" type="button" id="AuTagPurgeAll" class="raised emby-button" style="margin-left:auto"><span>Purge all backups</span></button>
+                    </div>
+                    <div class="au-scroll"><table class="au-list au-wide">
+                        <thead><tr><th>When</th><th>Process</th><th>Albums</th><th class="au-num">Files</th><th class="au-num">Backups</th><th>Result</th><th></th></tr></thead>
+                        <tbody id="AuTagBatches"></tbody>
+                    </table></div>
+                    <p class="au-muted au-tagdisable"><a href="#" id="AuTagDisable">Turn writing tags off</a></p>
+                </div>
+            </div>
+
+            <div class="au-panel" data-panel="settings" style="display:none">
+            <form id="TaggerFinConfigForm">
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="emby-checkbox-label">
+                        <input id="DryRun" type="checkbox" is="emby-checkbox" />
+                        <span>Dry run</span>
+                    </label>
+                    <div class="fieldDescription checkboxFieldDescription">Report what would change, without changing anything. Check the report below before turning this off.</div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="emby-checkbox-label">
+                        <input id="RunAfterLibraryScan" type="checkbox" is="emby-checkbox" />
+                        <span>Run after every library scan</span>
+                    </label>
+                    <div class="fieldDescription checkboxFieldDescription">A scan reads the files' tags back in, so this keeps names unified.</div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="emby-checkbox-label">
+                        <input id="ApplyToNewAlbums" type="checkbox" is="emby-checkbox" />
+                        <span>Apply to new albums automatically</span>
+                    </label>
+                    <div class="fieldDescription checkboxFieldDescription">After each library scan, albums added since the last scan get your rules, unticked skips and genre choices straight away, even while Dry run is on. Existing albums still only change when you press Apply.</div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="emby-checkbox-label">
+                        <input id="WriteNfoFiles" type="checkbox" is="emby-checkbox" />
+                        <span>Update album.nfo files</span>
+                    </label>
+                    <div class="fieldDescription checkboxFieldDescription">When a run changes an album, its album.nfo gets the new album artist (and genres) too, so a refresh from the files keeps them. Only existing album.nfo files are changed; old copies are kept for Undo. Music file tags are never touched. For changes made before this was on, press <b>Write NFO files</b> on the Album artists tab.</div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="emby-checkbox-label">
+                        <input id="CapitaliseGenres" type="checkbox" is="emby-checkbox" />
+                        <span>Capitalise lower-case genres</span>
+                    </label>
+                    <div class="fieldDescription checkboxFieldDescription">A genre written all in lower case gets capital letters: <i>melodic death metal</i> becomes <i>Melodic Death Metal</i>. Genres with any capital already (<i>J-Pop</i>, <i>EBM</i>) are left as they are; a rename in Genre mapping wins over this.</div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="emby-checkbox-label">
+                        <input id="SplitJoinedGenres" type="checkbox" is="emby-checkbox" />
+                        <span>Split genres joined into one</span>
+                    </label>
+                    <div class="fieldDescription checkboxFieldDescription">A genre like <i>Rock; Metal; Pop</i> or <i>Rock|Pop</i> becomes separate genres. Only <code>;</code> and <code>|</code> split, so <i>R&amp;B</i> and <i>Folk, World, &amp; Country</i> stay whole.</div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="emby-checkbox-label">
+                        <input id="FixNumberGenres" type="checkbox" is="emby-checkbox" />
+                        <span>Fix genres that are only a number</span>
+                    </label>
+                    <div class="fieldDescription checkboxFieldDescription">Old ID3 genre codes such as <i>17</i> or <i>(17)</i> become their name (<i>Rock</i>); a number that isn't a known code is dropped.</div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="emby-checkbox-label">
+                        <input id="UseArtistPageGenres" type="checkbox" is="emby-checkbox" />
+                        <span>Use the artist page's genres</span>
+                    </label>
+                    <div class="fieldDescription checkboxFieldDescription">Replace each album's own genres with the genres on its album artist's Jellyfin page (unless you chose genres for that artist). Off: albums keep their own genres, with your genre mapping applied. Turning this on changes a lot of albums.</div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="emby-checkbox-label">
+                        <input id="SongsFollowAlbum" type="checkbox" is="emby-checkbox" />
+                        <span>Songs take their album's album artist</span>
+                    </label>
+                    <div class="fieldDescription checkboxFieldDescription">So one album never shows two album artists. Track artists ("feat." credits) are never changed.</div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="emby-checkbox-label">
+                        <input id="PreferLatinNames" type="checkbox" is="emby-checkbox" />
+                        <span>Prefer English names</span>
+                    </label>
+                    <div class="fieldDescription checkboxFieldDescription">When MusicBrainz's main name is in another script (久石譲), use the artist's English name (Joe Hisaishi).</div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="emby-checkbox-label">
+                        <input id="SkipUnknown" type="checkbox" is="emby-checkbox" />
+                        <span>Skip unknowns</span>
+                    </label>
+                    <div class="fieldDescription checkboxFieldDescription">Never rename to or from placeholder names like <i>[unknown]</i>, <i>Unknown Artist</i> or <i>[no artist]</i>, and never set genres that are only <i>Unknown</i> or <i>Other</i>.</div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="emby-checkbox-label">
+                        <input id="UseMusicBrainzAliases" type="checkbox" is="emby-checkbox" />
+                        <span>Match MusicBrainz aliases</span>
+                    </label>
+                    <div class="fieldDescription checkboxFieldDescription">Also match names MusicBrainz lists as other names of the artist. An alias that fits two artists is never used.</div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="emby-checkbox-label">
+                        <input id="OverrideAlbumGenresFromArtist" type="checkbox" is="emby-checkbox" />
+                        <span>Artist page genres in automatic runs</span>
+                    </label>
+                    <div class="fieldDescription checkboxFieldDescription">Only matters with <i>Use the artist page's genres</i> on: runs after a library scan then also replace genres with the artist page's. Your genre rules and genre mapping reach automatic runs either way. Off by default.</div>
+                </div>
+
+                <div class="selectContainer">
+                    <label class="selectLabel" for="NameSource">Artist name source</label>
+                    <select is="emby-select" id="NameSource" class="emby-select-withcolor emby-select">
+                        <option value="MusicBrainz">MusicBrainz</option>
+                        <option value="Discogs">Discogs</option>
+                    </select>
+                    <div class="fieldDescription">Where the album artist's name comes from. MusicBrainz always works out who each artist is
+                        (your tags carry its IDs); with Discogs, the name shown is Discogs's (without its " (2)" numbers), found through the
+                        Discogs page MusicBrainz links to, or by name with a token below. Artists Discogs doesn't know keep MusicBrainz's name.
+                        The first Discogs run fetches every artist again, slowly.</div>
+                </div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="password" id="DiscogsToken" label="Discogs token (optional)" autocomplete="off" />
+                    <div class="fieldDescription">A personal access token from Discogs (Settings › Developers). Lets artists MusicBrainz has no Discogs link for be found by name, and raises the limit to 60 requests a minute.</div>
+                </div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="DiscogsRequestDelayMs" min="0" label="Delay between Discogs requests (ms)" />
+                    <div class="fieldDescription">2500 without a token, 1000 with one.</div>
+                </div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" id="MusicBrainzBaseUrl" label="MusicBrainz server" />
+                </div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="MusicBrainzRequestDelayMs" min="0" label="Delay between MusicBrainz requests (ms)" />
+                    <div class="fieldDescription">The public server allows one request a second.</div>
+                </div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="CacheDays" min="0" label="Reuse fetched artists for (days)" />
+                </div>
+
+                <div>
+                    <button is="emby-button" type="submit" class="raised button-submit block emby-button"><span>Save</span></button>
+                    <button is="emby-button" type="button" id="TaggerFinRunNow" class="raised block emby-button"><span>Save and run the automatic run now</span></button>
+                </div>
+            </form>
+
+            <h3 class="sectionTitle" style="margin-top:2em">Storage</h3>
+            <p class="au-muted" id="AuStorage">…</p>
+            <div class="au-bar">
+                <button is="emby-button" type="button" id="AuPurgePreviews" class="raised emby-button"><span>Delete preview reports</span></button>
+                <span class="au-muted">Undo records older than</span>
+                <input type="number" id="AuPurgeDays" min="0" value="7" style="width:4em" />
+                <span class="au-muted">days</span>
+                <button is="emby-button" type="button" id="AuPurgeRuns" class="raised emby-button"><span>Delete them</span></button>
+            </div>
+            <p class="au-muted">Preview reports are the per-item lists of previews; Undo never uses them (the newest is kept).
+                Undo records are what Undo puts back, with the old album.nfo files; deleting old ones means those runs can't be undone
+                (newer ones still can). Write tags backups are purged on the Write tags tab.</p>
+
+            <h3 class="sectionTitle" style="margin-top:2em">Last run</h3>
+            <button is="emby-button" type="button" id="TaggerFinRefresh" class="raised emby-button"><span>Refresh</span></button>
+            <pre id="LastRunReport" style="white-space:pre-wrap;max-height:40em;overflow:auto;padding:1em;background:rgba(0,0,0,.25)"></pre>
+            </div>
+
+            <dialog id="TaggerFinRulesDialog" style="max-width:42em;padding:1.5em 2em;border:0;border-radius:.4em;background:#202020;color:#eee;box-shadow:0 0 2em rgba(0,0,0,.6)">
+                    <h3 style="margin-top:0">Manual rules</h3>
+                    <p>A rule says: <b>whenever an album artist is spelled like this, call it that</b>.
+                        Add one on the Rules tab, or with <b>Custom name…</b> on any row of the Album artists tab.</p>
+                    <p><b>The left side matches loosely.</b> Case, accents, punctuation, spaces and a leading "The" are ignored, and
+                        <code>&amp;</code> counts as "and". So <code>hed pe</code> matches <i>(hed) pe</i>, <i>(HED) P.E.</i>,
+                        <i>Hed PE</i> and <i>(həd) p.e.</i> all at once.</p>
+                    <p><b>The right side is used exactly</b> as you type it, capitals and punctuation included.</p>
+                    <p><b>Rules win over everything</b>, including MusicBrainz's name and the MusicBrainz ID in the tags.
+                        Use them when you disagree with MusicBrainz, or when the report lists a name under
+                        "Left alone, the name fits more than one MusicBrainz artist".</p>
+                    <p><b>To keep a spelling</b> MusicBrainz wants to change, put the same name on both sides
+                        (that is what <b>Keep old spelling</b> does).</p>
+                    <h4>Examples (old spelling =&gt; becomes)</h4>
+                    <pre style="background:rgba(255,255,255,.08);padding:.7em 1em;border-radius:.3em;white-space:pre-wrap"># MusicBrainz now calls the band "Capture"; keep the name on the albums
+Capture the Crown =&gt; Capture the Crown
+
+# Keep the full name rather than MusicBrainz's "Tarja"
+Tarja Turunen =&gt; Tarja Turunen
+
+# Plain spelling instead of the ə
+hed pe =&gt; (hed) p.e.</pre>
+                    <p>Rules apply from the next <b>Preview</b> or <b>Apply</b>. Renames that come from a rule show <i>Manual</i> under "How it matched".</p>
+                    <div style="text-align:right"><button is="emby-button" type="button" id="TaggerFinRulesClose" class="raised emby-button"><span>Close</span></button></div>
+                </dialog>
+            <dialog id="AuGenreDialog" style="max-width:36em;width:90%;padding:1.5em 2em;border:0;border-radius:.4em;background:#202020;color:#eee;box-shadow:0 0 2em rgba(0,0,0,.6)">
+                <h3 style="margin-top:0">Genres for <span id="AuGenreArtist"></span></h3>
+                <p class="au-muted">Tick the genres every album and song by this artist should have. The number is how many of
+                    their albums have that genre now.</p>
+                <p class="au-ok" id="AuGenreTop"></p>
+                <div class="au-genre-list" id="AuGenreList"></div>
+                <div id="AuGenreSuggest" class="au-suggest"></div>
+                <div style="display:flex;gap:.5em">
+                    <input type="text" id="AuGenreNew" autocomplete="off" role="combobox" aria-controls="AuGenreMenu" aria-expanded="false" placeholder="Add another genre" style="flex:1;padding:.45em .6em;background:rgba(255,255,255,.08);color:inherit;border:1px solid rgba(255,255,255,.2);border-radius:.25em" />
+                    <button is="emby-button" type="button" id="AuGenreAdd" class="raised emby-button"><span>Add</span></button>
+                </div>
+                <div id="AuGenreMenu" class="au-menu" role="listbox" aria-label="Genres in your library" hidden></div>
+                <p class="au-muted" id="AuGenrePage"></p>
+                <div style="display:flex;flex-wrap:wrap;gap:.5em;justify-content:flex-end;margin-top:1em">
+                    <button is="emby-button" type="button" id="AuGenreClear" class="raised emby-button"><span>Use the artist page's genres</span></button>
+                    <button is="emby-button" type="button" id="AuGenreCancel" class="raised emby-button"><span>Cancel</span></button>
+                    <button is="emby-button" type="button" id="AuGenreSave" class="raised button-submit emby-button"><span>Save</span></button>
+                </div>
+            </dialog>
+            <dialog id="AuRuleDialog" style="max-width:34em;width:90%;padding:1.5em 2em;border:0;border-radius:.4em;background:#202020;color:#eee;box-shadow:0 0 2em rgba(0,0,0,.6)">
+                <h3 style="margin-top:0" id="AuRuleTitle">Custom name</h3>
+                <p class="au-muted" id="AuRuleHint"></p>
+                <label class="au-field">When the album artist is spelled like<br>
+                    <input type="text" id="AuRuleVariant" /></label>
+                <div class="au-muted" style="margin:.2em 0 1em">Matched loosely: case, accents, punctuation, spaces and a leading "The" don't matter.</div>
+                <label class="au-field" id="AuRuleExistingWrap">use a name you already have<br>
+                    <select id="AuRuleExisting"><option value="">Pick an existing name…</option></select></label>
+                <div class="au-muted" style="margin:.2em 0 1em">Names your rules already use, so another spelling can join the same artist.</div>
+                <label class="au-field">call it<br>
+                    <input type="text" id="AuRuleCanonical" list="AuNameList" /></label>
+                <datalist id="AuNameList"></datalist>
+                <div class="au-muted" style="margin:.2em 0 1em">Used exactly as typed.</div>
+                <div style="display:flex;flex-wrap:wrap;gap:.5em;justify-content:flex-end">
+                    <button is="emby-button" type="button" id="AuRuleKeep" class="raised emby-button"><span>Keep old spelling</span></button>
+                    <button is="emby-button" type="button" id="AuRuleCancel" class="raised emby-button"><span>Cancel</span></button>
+                    <button is="emby-button" type="button" id="AuRuleSave" class="raised button-submit emby-button"><span>Save rule</span></button>
+                </div>
+            </dialog>
+        </div>
+    </div>
+
+    <script type="text/javascript">
+        (function () {
+            var pluginId = '731592f0-6ec6-407b-a725-2550019fde9a';
+            var checks = ['DryRun', 'RunAfterLibraryScan', 'ApplyToNewAlbums', 'WriteNfoFiles', 'CapitaliseGenres', 'SplitJoinedGenres', 'FixNumberGenres', 'UseArtistPageGenres', 'SongsFollowAlbum', 'PreferLatinNames', 'SkipUnknown', 'UseMusicBrainzAliases', 'OverrideAlbumGenresFromArtist'];
+            var texts = ['MusicBrainzBaseUrl', 'NameSource', 'DiscogsToken'];   // manual rules are edited on the Rules tab, through the API
+            var numbers = ['MusicBrainzRequestDelayMs', 'CacheDays', 'DiscogsRequestDelayMs'];
+            var page = document.querySelector('#TaggerFinConfigPage');
+
+            function el(id) { return page.querySelector('#' + id); }
+
+            function load() {
+                Dashboard.showLoadingMsg();
+                return ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                    checks.forEach(function (k) { el(k).checked = !!config[k]; });
+                    texts.forEach(function (k) { el(k).value = config[k] || ''; });
+                    numbers.forEach(function (k) { el(k).value = config[k]; });
+                    el('LastRunReport').textContent = config.LastRunReport || 'No run yet.';
+                    Dashboard.hideLoadingMsg();
+                });
+            }
+
+            function save() {
+                Dashboard.showLoadingMsg();
+                return ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                    checks.forEach(function (k) { config[k] = el(k).checked; });
+                    texts.forEach(function (k) { config[k] = el(k).value; });
+                    numbers.forEach(function (k) { config[k] = parseInt(el(k).value, 10) || 0; });
+                    return ApiClient.updatePluginConfiguration(pluginId, config);
+                }).then(function (result) {
+                    Dashboard.processPluginConfigurationUpdateResult(result);
+                });
+            }
+
+            // ---- tabs, review lists, runs -------------------------------------------------
+            var state = {
+                albumartists: { page: 1, endpoint: 'TaggerFin/Review/AlbumArtists' },
+                genres: { page: 1, endpoint: 'TaggerFin/Review/Genres' },
+                rules: { page: 1, endpoint: 'TaggerFin/Rules' }
+            };
+            var current = 'albumartists';
+            var polling = null;
+
+            function esc(t) {
+                var d = document.createElement('div');
+                d.textContent = t == null ? '' : String(t);
+                return d.innerHTML.replace(/"/g, '&quot;');
+            }
+
+            function panel(name) { return page.querySelector('.au-panel[data-panel="' + name + '"]'); }
+
+            function showTab(name) {
+                current = name;
+                page.querySelectorAll('.au-tab').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-tab') === name); });
+                page.querySelectorAll('.au-panel').forEach(function (p) { p.style.display = p.getAttribute('data-panel') === name ? '' : 'none'; });
+                if (state[name]) { loadList(name); }
+                if (name === 'tags') { loadTags(); }
+            }
+
+            function getJson(path, params) {
+                return ApiClient.ajax({ type: 'GET', url: ApiClient.getUrl(path, params), dataType: 'json' });
+            }
+
+            function postJson(path, body) {
+                return ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl(path), data: JSON.stringify(body), contentType: 'application/json' });
+            }
+
+            function loadList(name) {
+                var p = panel(name);
+                var st = state[name];
+                var show = p.querySelector('.au-show');
+                var params = {
+                    page: st.page,
+                    pageSize: p.querySelector('.au-size').value,
+                    search: p.querySelector('.au-search').value,
+                    show: show ? show.value : 'all'
+                };
+                return getJson(st.endpoint, params).then(function (r) {
+                    st.page = r.Page;
+                    var when = r.Generated ? new Date(r.Generated).toLocaleString() : null;
+                    p.querySelector('.au-summary').textContent = name === 'rules'
+                        ? r.Total + (r.Total === 1 ? ' rule.' : ' rules.')
+                        : when
+                            ? r.Total + ' rows' + (r.TotalSkipped ? ', ' + r.TotalSkipped + ' skipped in all' : '') +
+                              '. From the ' + (r.Applied ? 'applied run' : 'preview') + ' of ' + when + '.'
+                            : 'No list yet: press Preview.';
+                    var tbody = p.querySelector('tbody');
+                    var rowOf = name === 'genres' ? genreRow : name === 'rules' ? ruleRow : artistRow;
+                    st.items = r.Items;
+                    st.total = r.Total;
+                    tbody.innerHTML = r.Items.map(function (it, n) { return rowOf(it, n); }).join('') ||
+                        '<tr><td colspan="7" class="au-muted">' + (name === 'rules' ? 'No rules yet.' : 'Nothing to show.') + '</td></tr>';
+                    tbody.querySelectorAll('.au-custom').forEach(function (b) {
+                        b.addEventListener('click', function () {
+                            openRule({ variant: b.getAttribute('data-from'), canonical: b.getAttribute('data-to'),
+                                hint: 'MusicBrainz would rename “' + b.getAttribute('data-from') + '” to “' + b.getAttribute('data-to') + '”.' });
+                        });
+                    });
+                    tbody.querySelectorAll('.au-edit').forEach(function (b) {
+                        b.addEventListener('click', function () {
+                            openRule({ variant: b.getAttribute('data-variant'), canonical: b.getAttribute('data-canonical'),
+                                replacing: b.getAttribute('data-variant'), title: 'Edit rule' });
+                        });
+                    });
+                    tbody.querySelectorAll('.au-delete').forEach(function (b) {
+                        b.addEventListener('click', function () { deleteRule(b.getAttribute('data-variant')); });
+                    });
+                    tbody.querySelectorAll('.au-one').forEach(function (b) {
+                        b.addEventListener('click', function () { applyOne(b); });
+                    });
+                    tbody.querySelectorAll('.au-usetop').forEach(function (b) {
+                        b.addEventListener('click', function () {
+                            var item = st.items[parseInt(b.getAttribute('data-index'), 10)];
+                            b.disabled = true;
+                            saveGenres(item.Artist, item.TopGenres).then(function () { b.disabled = false; });
+                        });
+                    });
+                    tbody.querySelectorAll('.au-choose').forEach(function (b) {
+                        b.addEventListener('click', function () { openGenres(st.items[parseInt(b.getAttribute('data-index'), 10)]); });
+                    });
+                    tbody.querySelectorAll('input.au-skip').forEach(function (box) {
+                        box.addEventListener('change', function () { toggleSkip(name, box); syncPageBox(p); });
+                    });
+                    syncPageBox(p);
+                    pager(p, r, name);
+                });
+            }
+
+            function artistRow(i) {
+                return '<tr class="' + (i.Skipped ? 'au-skipped' : '') + '">' +
+                    '<td class="au-skipcell"><input type="checkbox" class="au-skip"' + (i.Skipped ? '' : ' checked') +
+                    ' data-from="' + esc(i.From) + '" data-to="' + esc(i.To) + '" title="Untick to keep the old spelling" /></td>' +
+                    '<td>' + esc(i.From) + '</td><td>' + esc(i.To) + '</td><td class="au-muted">' + esc(i.Source) + '</td>' +
+                    '<td class="au-num">' + i.Credits + '</td>' +
+                    '<td class="au-actions"><button type="button" class="au-btn au-one" data-from="' + esc(i.From) + '" data-to="' + esc(i.To) +
+                    '" title="Rename just this one in Jellyfin now (and its album.nfo files)">Apply</button>' +
+                    '<button type="button" class="au-btn au-custom" data-from="' + esc(i.From) + '" data-to="' + esc(i.To) +
+                    '">Custom name…</button></td></tr>';
+            }
+
+            function ruleRow(r) {
+                return '<tr><td>' + esc(r.Variant) + '</td><td>' + esc(r.Canonical) + '</td>' +
+                    '<td style="white-space:nowrap"><button type="button" class="au-btn au-edit" data-variant="' + esc(r.Variant) +
+                    '" data-canonical="' + esc(r.Canonical) + '">Edit</button>' +
+                    '<button type="button" class="au-btn au-danger au-delete" data-variant="' + esc(r.Variant) + '">Delete</button></td></tr>';
+            }
+
+            function chips(list, mine) {
+                return list.map(function (g) { return '<span class="au-chip' + (mine ? ' au-mine' : '') + '">' + esc(g) + '</span>'; }).join('');
+            }
+
+            function sameGenres(a, b) {
+                function key(l) { return l.map(function (g) { return g.toLowerCase(); }).sort().join('\n'); }
+                return key(a) === key(b);
+            }
+
+            function genreRow(i, n) {
+                var now = i.AlbumGenres.slice(0, 5).map(function (g) {
+                    return '<span class="au-chip">' + esc(g.Name) + ' <span class="au-muted">' + g.Albums + '</span></span>';
+                }).join('') + (i.AlbumGenres.length > 5 ? ' <span class="au-muted">+' + (i.AlbumGenres.length - 5) + ' more</span>' : '');
+                var to = i.Genres.length
+                    ? chips(i.Genres, i.Overridden) + '<div class="au-muted">' + esc(i.From) + '</div>'
+                    : (i.From === 'Their own, mapped'
+                        ? '<span class="au-muted">their own genres, with your genre mapping</span>'
+                        : '<span class="au-muted">none: choose some</span>');
+                var top = i.TopGenres || [];
+                if (!i.Overridden && top.length && !sameGenres(top, i.Genres)) {
+                    to += '<div class="au-top"><span class="au-muted">MusicBrainz suggests</span><br>' + chips(top) +
+                        '<button type="button" class="au-btn au-usetop" data-index="' + n + '" title="Choose these genres for this artist">Use these</button></div>';
+                }
+                return '<tr class="' + (i.Skipped ? 'au-skipped' : '') + '">' +
+                    '<td class="au-skipcell"><input type="checkbox" class="au-skip"' + (i.Skipped ? '' : ' checked') +
+                    ' data-artist="' + esc(i.Artist) + '" title="Untick to leave this artist\'s genres alone" /></td>' +
+                    '<td>' + esc(i.Artist) + '</td><td>' + to + '</td><td>' + (now || '<span class="au-muted">none</span>') + '</td>' +
+                    '<td class="au-num">' + i.Albums + ' <span class="au-muted">of ' + i.TotalAlbums + '</span></td>' +
+                    '<td class="au-num">' + i.Songs + '</td>' +
+                    '<td class="au-actions"><button type="button" class="au-btn au-one" data-artist="' + esc(i.Artist) +
+                    '" title="Set just this artist\'s genres in Jellyfin now (and their album.nfo files)">Apply</button>' +
+                    '<button type="button" class="au-btn au-choose" data-index="' + n + '">Choose genres…</button></td></tr>';
+            }
+
+            function pager(p, r, name) {
+                var el2 = p.querySelector('.au-pager');
+                if (r.Pages <= 1) { el2.innerHTML = ''; return; }
+                el2.innerHTML =
+                    '<button is="emby-button" type="button" class="raised emby-button" data-go="1"' + (r.Page === 1 ? ' disabled' : '') + '><span>«</span></button>' +
+                    '<button is="emby-button" type="button" class="raised emby-button" data-go="' + (r.Page - 1) + '"' + (r.Page === 1 ? ' disabled' : '') + '><span>‹ Previous</span></button>' +
+                    '<span>Page ' + r.Page + ' of ' + r.Pages + '</span>' +
+                    '<button is="emby-button" type="button" class="raised emby-button" data-go="' + (r.Page + 1) + '"' + (r.Page === r.Pages ? ' disabled' : '') + '><span>Next ›</span></button>' +
+                    '<button is="emby-button" type="button" class="raised emby-button" data-go="' + r.Pages + '"' + (r.Page === r.Pages ? ' disabled' : '') + '><span>»</span></button>';
+                el2.querySelectorAll('button[data-go]').forEach(function (b) {
+                    b.addEventListener('click', function () { state[name].page = parseInt(b.getAttribute('data-go'), 10); loadList(name); });
+                });
+            }
+
+            // Applies one row for real: one rename, or one artist's genres. NFO files follow the setting.
+            function applyOne(b) {
+                var artist = b.getAttribute('data-artist');
+                var body = artist
+                    ? { Scope: 'Genres', Apply: true, Artist: artist }
+                    : { Scope: 'AlbumArtists', Apply: true, From: b.getAttribute('data-from'), To: b.getAttribute('data-to') };
+                var what = artist
+                    ? 'Set the genres of every album and song by ' + artist + ' now?'
+                    : 'Rename album artist "' + body.From + '" to "' + body.To + '" now?';
+                if (!window.confirm(what + ' Their album.nfo files are updated too. "Undo last TaggerFin run" takes it back.')) { return; }
+                postJson('TaggerFin/Run', body).then(poll, function () {
+                    Dashboard.alert('A run is already going. Wait for it to finish.');
+                });
+            }
+
+            // The header box: ticked when every row on the page is, mixed when some are.
+            function syncPageBox(p) {
+                var head = p.querySelector('.au-pagebox');
+                if (!head) { return; }
+                var boxes = Array.prototype.slice.call(p.querySelectorAll('tbody input.au-skip'));
+                var on = boxes.filter(function (b) { return b.checked; }).length;
+                head.checked = boxes.length > 0 && on === boxes.length;
+                head.indeterminate = on > 0 && on < boxes.length;
+            }
+
+            ['albumartists', 'genres'].forEach(function (name) {
+                var p = panel(name);
+                p.querySelector('.au-pagebox').addEventListener('change', function () {
+                    var want = this.checked;
+                    p.querySelectorAll('tbody input.au-skip').forEach(function (box) {
+                        if (box.checked !== want) { box.checked = want; toggleSkip(name, box); }
+                    });
+                    syncPageBox(p);
+                });
+                p.querySelectorAll('.au-bulk').forEach(function (b) {
+                    b.addEventListener('click', function () {
+                        var skip = b.getAttribute('data-skip') === 'true';
+                        var total = state[name].total || 0;
+                        var filtered = p.querySelector('.au-search').value || (p.querySelector('.au-show') && p.querySelector('.au-show').value !== 'all');
+                        if (!window.confirm((skip ? 'Untick (skip) ' : 'Tick (apply) ') + total + ' rows' +
+                            (filtered ? ' matching the current search and filter' : '') + ', on every page?')) { return; }
+                        postJsonFor('TaggerFin/SkipAll', {
+                            Kind: name === 'genres' ? 'Genre' : 'AlbumArtist', Skipped: skip,
+                            Search: p.querySelector('.au-search').value, Show: p.querySelector('.au-show').value
+                        }).then(function () { loadList(name); }, function () { Dashboard.alert('Could not save that.'); });
+                    });
+                });
+            });
+
+            // The box means "apply": unticked is skipped.
+            function toggleSkip(name, box) {
+                var skipped = !box.checked;
+                var body = name === 'genres'
+                    ? { Kind: 'Genre', Artist: box.getAttribute('data-artist'), Skipped: skipped }
+                    : { Kind: 'AlbumArtist', From: box.getAttribute('data-from'), To: box.getAttribute('data-to'), Skipped: skipped };
+                box.closest('tr').classList.toggle('au-skipped', skipped);
+                postJson('TaggerFin/Skip', body).catch(function () {
+                    box.checked = !box.checked;
+                    box.closest('tr').classList.toggle('au-skipped', !box.checked);
+                    Dashboard.alert('Could not save that.');
+                });
+            }
+
+            // ---- genre chooser ----------------------------------------------------------------
+            var genreFor = null;
+
+            function genreOption(name, count, checked, note) {
+                return '<label><input type="checkbox" value="' + esc(name) + '"' + (checked ? ' checked' : '') + ' /> <span>' + esc(name) + '</span>' +
+                    (count != null ? '<span class="au-count">' + count + (count === 1 ? ' album' : ' albums') + '</span>'
+                        : '<span class="au-count au-rulebadge">' + esc(note || 'added') + '</span>') + '</label>';
+            }
+
+            // The saved genre mapping, so ticking a genre can offer what the rules add to it.
+            var mapText = null;
+            function mappingText() {
+                return mapText !== null ? Promise.resolve(mapText)
+                    : getJson('TaggerFin/GenreMap/Text').then(function (r) { mapText = r.Text || ''; return mapText; });
+            }
+
+            function findOption(name) {
+                return Array.prototype.filter.call(el('AuGenreList').querySelectorAll('input'), function (b) {
+                    return b.value.toLowerCase() === name.toLowerCase();
+                })[0];
+            }
+
+            // Ticking a genre adds the genres your mapping gives it (Metal for Melodic Death Metal),
+            // ticked, in the same list; untick them if you don't want them.
+            function offerRuled(genre) {
+                mappingText().then(function (text) {
+                    if (!text.trim()) { return; }
+                    return postJsonFor('TaggerFin/GenreMap/Try', { Text: text, Genres: [genre] }).then(function (out) {
+                        out.forEach(function (g) {
+                            if (g.toLowerCase() === genre.toLowerCase()) { return; }
+                            var box = findOption(g);
+                            if (box) {
+                                if (!box.checked && !box.hasAttribute('data-offered')) { box.checked = true; }
+                                box.setAttribute('data-offered', '1');
+                            } else {
+                                var list = el('AuGenreList');
+                                if (!list.querySelector('input')) { list.innerHTML = ''; }
+                                list.insertAdjacentHTML('beforeend', genreOption(g, null, true, 'from rule: ' + genre));
+                                findOption(g).setAttribute('data-offered', '1');
+                            }
+                        });
+                    });
+                });
+            }
+
+            el('AuGenreList').addEventListener('change', function (e) {
+                if (e.target.matches('input[type=checkbox]') && e.target.checked) { offerRuled(e.target.value); }
+            });
+
+            function openGenres(item) {
+                genreFor = item;
+                el('AuGenreArtist').textContent = item.Artist;
+                var chosen = {};
+                // Nothing chosen yet: start from MusicBrainz's top two, ticked. Otherwise, from what is set.
+                var top = !item.Overridden && item.TopGenres && item.TopGenres.length ? item.TopGenres : null;
+                (top || item.Genres || []).forEach(function (g) { chosen[g.toLowerCase()] = true; });
+                var seen = {};
+                var html = item.AlbumGenres.map(function (g) {
+                    seen[g.Name.toLowerCase()] = true;
+                    return genreOption(g.Name, g.Albums, chosen[g.Name.toLowerCase()]);
+                }).join('');
+                (top || []).concat(item.Genres || []).forEach(function (g) {
+                    var k = g.toLowerCase();
+                    if (seen[k]) { return; }
+                    seen[k] = true;
+                    html += genreOption(g, null, chosen[k], top && chosen[k] ? 'MusicBrainz' : top ? 'artist page' : null);
+                });
+                el('AuGenreTop').textContent = top ? 'You haven\'t chosen for this artist, so MusicBrainz\'s top genres are ticked: ' + top.join(', ') + '. Nothing changes until you Save.' : '';
+                el('AuGenreList').innerHTML = html || '<div class="au-muted">No genres on these albums yet: add one below.</div>';
+                el('AuGenrePage').textContent = item.PageGenres && item.PageGenres.length
+                    ? 'The artist page has: ' + item.PageGenres.join(', ') + '.'
+                    : 'The artist page has no genres.';
+                el('AuGenreClear').style.display = item.Overridden ? '' : 'none';
+                el('AuGenreSuggest').innerHTML = '<span class="au-muted">Finding suggestions…</span>';
+                (item.Suggestions && item.Suggestions.length ? Promise.resolve(item)
+                    : getJson('TaggerFin/GenreChoices/One', { artist: item.Artist })).then(function (r) {
+                    if (genreFor === item) { showSuggestions(r.Suggestions || []); }
+                }, function () { el('AuGenreSuggest').innerHTML = ''; });
+                getJson('TaggerFin/Genres/All').then(function (all) {
+                    libraryGenres = all.filter(function (g) { return !(g.Flags && g.Flags.length); });
+                    if (document.activeElement === el('AuGenreNew')) { showGenreMenu(); }
+                });
+                el('AuGenreMenu').hidden = true;
+                mapText = null;
+                el('AuGenreNew').value = '';
+                openDialog(el('AuGenreDialog'));
+            }
+
+            // Suggested genres: click one to add it to the list, ticked (and whatever your mapping adds to it).
+            function showSuggestions(list) {
+                var box = el('AuGenreSuggest');
+                list = list.filter(function (s) { var o = findOption(s.Name); return !(o && o.checked); });
+                if (!list.length) { box.innerHTML = '<span class="au-muted">No other suggestions for this artist.</span>'; return; }
+                box.innerHTML = '<span class="au-muted">Suggestions (click to add):</span> ' + list.map(function (s) {
+                    return '<button type="button" data-genre="' + esc(s.Name) + '" title="' + esc(s.Why) + '">+ ' + esc(s.Name) +
+                        '<span class="au-count">' + esc(s.Why) + '</span></button>';
+                }).join('');
+                box.querySelectorAll('button[data-genre]').forEach(function (b) {
+                    b.addEventListener('click', function () {
+                        var g = b.getAttribute('data-genre');
+                        var existing = findOption(g);
+                        if (existing) { existing.checked = true; } else {
+                            var l = el('AuGenreList');
+                            if (!l.querySelector('input')) { l.innerHTML = ''; }
+                            l.insertAdjacentHTML('beforeend', genreOption(g, null, true, 'suggested'));
+                        }
+                        offerRuled(g);
+                        b.remove();
+                    });
+                });
+            }
+
+            function saveGenres(artist, genres) {
+                return postJson('TaggerFin/GenreChoice', { Artist: artist, Genres: genres }).then(function () {
+                    closeDialog(el('AuGenreDialog'));
+                    loadList('genres');
+                    loadGenreRules();
+                    return previewAfterSave('Genres');
+                }, function () { Dashboard.alert('Could not save the genres.'); });
+            }
+
+            function addGenre(g) {
+                var list = el('AuGenreList');
+                var existing = findOption(g);
+                if (existing) { existing.checked = true; } else {
+                    if (!list.querySelector('input')) { list.innerHTML = ''; }
+                    list.insertAdjacentHTML('beforeend', genreOption(g, null, true));
+                }
+                findOption(g).scrollIntoView({ block: 'nearest' });
+                offerRuled(g);
+                el('AuGenreNew').value = '';
+                hideGenreMenu();
+            }
+
+            // Genres already in your library, under the box: the most used first, narrowed as you type.
+            var libraryGenres = [];
+
+            function hideGenreMenu() {
+                el('AuGenreMenu').hidden = true;
+                el('AuGenreNew').setAttribute('aria-expanded', 'false');
+            }
+
+            function showGenreMenu() {
+                var q = el('AuGenreNew').value.trim().toLowerCase();
+                function rank(g) {
+                    var at = g.Name.toLowerCase().indexOf(q);
+                    return at < 0 ? -1 : at === 0 ? 0 : /[\s\-\/&]/.test(g.Name.charAt(at - 1)) ? 1 : 2;
+                }
+                var rows = libraryGenres.filter(function (g) {
+                    var o = findOption(g.Name);
+                    return !(o && o.checked) && rank(g) >= 0;
+                }).sort(function (a, b) { return rank(a) - rank(b) || b.Albums - a.Albums; }).slice(0, 30);
+                el('AuGenreMenu').innerHTML = rows.map(function (g) {
+                    return '<button type="button" role="option" data-genre="' + esc(g.Name) + '"><span>' + esc(g.Name) + '</span><span class="au-count">' +
+                        g.Albums + (g.Albums === 1 ? ' album' : ' albums') + '</span></button>';
+                }).join('');
+                el('AuGenreMenu').hidden = !rows.length;
+                el('AuGenreNew').setAttribute('aria-expanded', rows.length ? 'true' : 'false');
+            }
+
+            // On click, not focus: the menu moves the dialog, which must not happen between press and release.
+            el('AuGenreNew').addEventListener('click', showGenreMenu);
+            el('AuGenreNew').addEventListener('input', showGenreMenu);
+            el('AuGenreNew').addEventListener('blur', hideGenreMenu);
+            // Keep the focus in the box, so the menu is still there when the click lands.
+            el('AuGenreMenu').addEventListener('mousedown', function (e) { e.preventDefault(); });
+            el('AuGenreMenu').addEventListener('click', function (e) {
+                var b = e.target.closest('button[data-genre]');
+                if (b) { addGenre(b.getAttribute('data-genre')); }
+            });
+            el('AuGenreAdd').addEventListener('click', function () {
+                var g = el('AuGenreNew').value.trim();
+                if (g) { addGenre(g); }
+            });
+            el('AuGenreNew').addEventListener('keydown', function (e) {
+                var menu = el('AuGenreMenu');
+                var on = menu.hidden ? null : menu.querySelector('.au-on');
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    if (on) { addGenre(on.getAttribute('data-genre')); } else { el('AuGenreAdd').click(); }
+                } else if (e.key === 'Escape' && !menu.hidden) {
+                    e.preventDefault();
+                    hideGenreMenu();
+                } else if (e.key === 'ArrowDown' && menu.hidden) {
+                    e.preventDefault();
+                    showGenreMenu();
+                } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !menu.hidden) {
+                    e.preventDefault();
+                    var next = e.key === 'ArrowDown' ? (on ? on.nextElementSibling : menu.firstElementChild) : on && on.previousElementSibling;
+                    if (on) { on.classList.remove('au-on'); }
+                    if (next) { next.classList.add('au-on'); next.scrollIntoView({ block: 'nearest' }); }
+                }
+            });
+            el('AuGenreSave').addEventListener('click', function () {
+                var picked = Array.prototype.filter.call(el('AuGenreList').querySelectorAll('input'), function (b) { return b.checked; })
+                    .map(function (b) { return b.value; });
+                if (!picked.length) { Dashboard.alert('Tick at least one genre, or press Cancel.'); return; }
+                saveGenres(genreFor.Artist, picked);
+            });
+            el('AuGenreClear').addEventListener('click', function () { saveGenres(genreFor.Artist, []); });
+            el('AuGenreCancel').addEventListener('click', function () { closeDialog(el('AuGenreDialog')); });
+            // A press outside closes it, but not a press inside that ends outside.
+            var pressedOutside = false;
+            el('AuGenreDialog').addEventListener('mousedown', function (e) { pressedOutside = e.target === this; });
+            el('AuGenreDialog').addEventListener('click', function (e) { if (e.target === this && pressedOutside) { closeDialog(this); } });
+
+            function postJsonFor(path, body) {
+                return ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl(path), data: JSON.stringify(body), contentType: 'application/json', dataType: 'json' });
+            }
+
+            // ---- code editor: line numbers, current line, per-line checks, Ctrl+S ----------------
+            function makeEditor(o) {
+                var t = el(o.code), gutter = el(o.gutter);
+                var ed = { saved: '', problems: {}, timer: null };
+
+                function lines() { return t.value.split('\n'); }
+                function cur() { return t.value.slice(0, t.selectionStart).split('\n').length; }
+
+                function render() {
+                    var ls = lines(), c = cur(), html = '';
+                    for (var n = 1; n <= ls.length; n++) {
+                        var cls = ed.problems[n] ? 'au-bad' : (n === c ? 'au-cur' : (/^\s*#/.test(ls[n - 1]) ? 'au-note' : ''));
+                        html += '<div class="' + cls + '"' + (ed.problems[n] ? ' title="' + esc(ed.problems[n]) + '"' : '') + '>' + n + '</div>';
+                    }
+                    gutter.innerHTML = html;
+                    gutter.scrollTop = t.scrollTop;
+                    var rules = ls.filter(function (l) { return l.trim() && !/^\s*#/.test(l); }).length;
+                    var notes = ls.filter(function (l) { return /^\s*#/.test(l); }).length;
+                    el(o.info).textContent = rules + (rules === 1 ? ' rule' : ' rules') + ', ' + notes + (notes === 1 ? ' note' : ' notes') +
+                        ' · line ' + c + (t.value !== ed.saved ? ' · unsaved changes' : '');
+                }
+
+                function show(list) {
+                    ed.problems = {};
+                    list.forEach(function (p) { ed.problems[p.Line] = p.Message; });
+                    el(o.problems).innerHTML = list.length
+                        ? list.map(function (p) { return '<div><a data-line="' + p.Line + '">Line ' + p.Line + '</a>: ' + esc(p.Message) + '</div>'; }).join('')
+                        : (t.value.trim() ? '<span class="au-ok">✓ Every line is a rule, a note or blank.</span>' : '');
+                    el(o.problems).querySelectorAll('a[data-line]').forEach(function (a) {
+                        a.addEventListener('click', function () { goTo(parseInt(a.getAttribute('data-line'), 10)); });
+                    });
+                    render();
+                }
+
+                function goTo(n) {
+                    var ls = lines();
+                    var start = ls.slice(0, n - 1).join('\n').length + (n > 1 ? 1 : 0);
+                    t.focus();
+                    t.setSelectionRange(start, start + ls[n - 1].length);
+                    t.scrollTop = Math.max(0, (n - 5) * 21);
+                    render();
+                }
+
+                function check() {
+                    clearTimeout(ed.timer);
+                    ed.timer = setTimeout(function () { postJsonFor(o.checkUrl, { Text: t.value }).then(show); }, 350);
+                    if (o.onChange) { o.onChange(); }
+                }
+
+                ed.load = function () {
+                    return getJson(o.textUrl).then(function (r) {
+                        ed.saved = r.Text || '';
+                        t.value = ed.saved;
+                        show([]);
+                        check();
+                    });
+                };
+
+                ed.save = function () {
+                    var text = t.value;
+                    return ApiClient.ajax({ type: 'PUT', url: ApiClient.getUrl(o.textUrl), data: JSON.stringify({ Text: text }), contentType: 'application/json' })
+                        .then(function () {
+                            ed.saved = text;
+                            render();
+                            el('TaggerFinStatus').textContent = o.savedMessage;
+                            if (o.afterSave) { o.afterSave(); }
+                        }, function () {
+                            check();
+                            Dashboard.alert('Not saved: some lines are not rules. They are marked in red.');
+                        });
+                };
+
+                ed.dirty = function () { return t.value !== ed.saved; };
+
+                ed.insertLine = function (line) {
+                    var v = t.value;
+                    t.value = v + (v && !v.endsWith('\n') ? '\n' : '') + line;
+                    t.focus();
+                    var at = t.value.length;
+                    t.setSelectionRange(at, at);
+                    t.scrollTop = t.scrollHeight;
+                    render();
+                    check();
+                };
+
+                t.addEventListener('input', function () { render(); check(); });
+                t.addEventListener('scroll', function () { gutter.scrollTop = t.scrollTop; });
+                ['click', 'keyup', 'select'].forEach(function (ev) { t.addEventListener(ev, render); });
+                t.addEventListener('keydown', function (e) {
+                    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); ed.save(); return; }
+                    if (e.key === 'Tab' && !e.shiftKey) {
+                        e.preventDefault();
+                        var a = t.selectionStart, z = t.selectionEnd;
+                        t.value = t.value.slice(0, a) + '    ' + t.value.slice(z);
+                        t.setSelectionRange(a + 4, a + 4);
+                        render();
+                    }
+                });
+                el(o.saveButton).addEventListener('click', ed.save);
+                el(o.revertButton).addEventListener('click', function () {
+                    if (!ed.dirty() || window.confirm('Throw away your changes?')) { ed.load(); }
+                });
+                return ed;
+            }
+
+            var rulesEditor = makeEditor({
+                code: 'AuCode', gutter: 'AuGutter', problems: 'AuProblems', info: 'AuTextInfo',
+                saveButton: 'AuTextSave', revertButton: 'AuTextRevert',
+                textUrl: 'TaggerFin/Rules/Text', checkUrl: 'TaggerFin/Rules/Check', savedMessage: 'Rules saved.',
+                afterSave: function () { previewAfterSave('AlbumArtists'); }
+            });
+
+            // ---- genre mapping (Rules tab) ------------------------------------------------------
+            var allGenres = [];
+
+            function tryMap() {
+                var genres = el('AuMapTryIn').value.split(',').map(function (g) { return g.trim(); }).filter(Boolean);
+                if (!genres.length) { el('AuMapTryOut').innerHTML = ''; return; }
+                postJsonFor('TaggerFin/GenreMap/Try', { Text: el('AuMapCode').value, Genres: genres }).then(function (r) {
+                    el('AuMapTryOut').innerHTML = '→ ' + (chips(r, true) || '<span class="au-muted">nothing</span>');
+                });
+            }
+
+            var mapEditor = makeEditor({
+                code: 'AuMapCode', gutter: 'AuMapGutter', problems: 'AuMapProblems', info: 'AuMapInfo',
+                saveButton: 'AuMapSave', revertButton: 'AuMapRevert',
+                textUrl: 'TaggerFin/GenreMap/Text', checkUrl: 'TaggerFin/GenreMap/Check', savedMessage: 'Genre mapping saved.',
+                onChange: function () { clearTimeout(tryMap.t); tryMap.t = setTimeout(tryMap, 400); },
+                afterSave: function () { loadAllGenres(); previewAfterSave('Genres'); }
+            });
+
+            function renderAllGenres() {
+                var q = el('AuMapSearch').value.trim().toLowerCase();
+                var bad = el('AuMapBad').checked;
+                var rows = allGenres.filter(function (g) {
+                    return (!q || g.Name.toLowerCase().indexOf(q) >= 0) && (!bad || (g.Flags && g.Flags.length));
+                }).slice(0, 300);
+                el('AuMapGenres').innerHTML = rows.map(function (g, n) {
+                    var mapped = g.MapsTo && (g.MapsTo.length !== 1 || g.MapsTo[0] !== g.Name);
+                    return '<div class="au-genrerow"><button type="button" class="au-link" data-n="' + allGenres.indexOf(g) + '" title="Add a rename line for this genre">' + esc(g.Name) + '</button>' +
+                        '<span class="au-muted">' + g.Albums + '</span>' +
+                        (mapped ? '<span class="au-maps">→ ' + (g.MapsTo.length ? g.MapsTo.map(esc).join(', ') : '<i>dropped</i>') + '</span>' : '') + '</div>' +
+                        (g.Flags && g.Flags.length ? '<div class="au-flag">⚠ ' + g.Flags.map(esc).join(' · ') + '</div>' : '');
+                }).join('') || '<div class="au-muted">No genres match.</div>';
+                el('AuMapGenres').querySelectorAll('button[data-n]').forEach(function (b) {
+                    b.addEventListener('click', function () {
+                        var g = allGenres[parseInt(b.getAttribute('data-n'), 10)].Name;
+                        mapEditor.insertLine(g + ' => ' + g);
+                    });
+                });
+                var flagged = allGenres.filter(function (g) { return g.Flags && g.Flags.length; }).length;
+                el('AuMapGenreCount').textContent = allGenres.length + ' genres on your albums, ' + flagged + ' look wrong' +
+                    (q || bad ? ', ' + rows.length + ' shown' : '') + '. Click one to add a line for it.';
+            }
+
+            function loadAllGenres() {
+                return getJson('TaggerFin/Genres/All').then(function (list) { allGenres = list; renderAllGenres(); });
+            }
+
+            el('AuMapSearch').addEventListener('input', renderAllGenres);
+            el('AuMapBad').addEventListener('change', renderAllGenres);
+            el('AuMapTryIn').addEventListener('input', function () { clearTimeout(tryMap.t); tryMap.t = setTimeout(tryMap, 300); });
+
+            // ---- genre rules (Rules tab) ---------------------------------------------------------
+            var genreRules = [];
+
+            function loadGenreRules() {
+                return getJson('TaggerFin/GenreChoices').then(function (list) {
+                    genreRules = list;
+                    el('AuGenreRuleSummary').textContent = list.length + (list.length === 1 ? ' genre rule.' : ' genre rules.');
+                    el('AuGenreRuleBody').innerHTML = list.map(function (i, n) {
+                        var now = i.AlbumGenres.slice(0, 4).map(function (g) {
+                            return '<span class="au-chip">' + esc(g.Name) + ' <span class="au-muted">' + g.Albums + '</span></span>';
+                        }).join('');
+                        return '<tr><td>' + esc(i.Artist) + '</td><td>' + chips(i.Genres, true) + '</td><td>' + (now || '<span class="au-muted">run a Genres preview to see</span>') + '</td>' +
+                            '<td class="au-actions" style="white-space:nowrap"><button type="button" class="au-btn" data-edit="' + n + '">Edit</button>' +
+                            '<button type="button" class="au-btn au-danger" data-del="' + n + '">Delete</button></td></tr>';
+                    }).join('') || '<tr><td colspan="4" class="au-muted">No genre rules yet. Type an artist above, or use Choose genres… on the Genres tab.</td></tr>';
+                    el('AuGenreRuleBody').querySelectorAll('[data-edit]').forEach(function (b) {
+                        b.addEventListener('click', function () { openGenres(genreRules[parseInt(b.getAttribute('data-edit'), 10)]); });
+                    });
+                    el('AuGenreRuleBody').querySelectorAll('[data-del]').forEach(function (b) {
+                        b.addEventListener('click', function () {
+                            var r = genreRules[parseInt(b.getAttribute('data-del'), 10)];
+                            if (!window.confirm('Delete the genre rule for ' + r.Artist + '? Their albums keep their current genres until the next Genres Apply.')) { return; }
+                            postJson('TaggerFin/GenreChoice', { Artist: r.Artist, Genres: [] }).then(loadGenreRules);
+                        });
+                    });
+                });
+            }
+
+            el('AuGenreRuleAdd').addEventListener('click', function () {
+                var a = el('AuGenreRuleArtist').value.trim();
+                if (!a) { Dashboard.alert('Type an album artist first.'); return; }
+                getJson('TaggerFin/GenreChoices/One', { artist: a }).then(openGenres, function () {
+                    Dashboard.alert('No album artist called "' + a + '". Pick one from the list as you type.');
+                });
+            });
+            el('AuGenreRuleArtist').addEventListener('focus', fillNames);
+
+            page.querySelectorAll('.au-kindtoggle button').forEach(function (b) {
+                b.addEventListener('click', function () {
+                    var kind = b.getAttribute('data-kind');
+                    page.querySelectorAll('.au-kindtoggle button').forEach(function (x) { x.classList.toggle('active', x === b); });
+                    page.querySelector('.au-kind-artists').style.display = kind === 'artists' ? '' : 'none';
+                    page.querySelector('.au-kind-genres').style.display = kind === 'genres' ? '' : 'none';
+                    page.querySelector('.au-kind-map').style.display = kind === 'map' ? '' : 'none';
+                    if (kind === 'genres') { loadGenreRules(); }
+                    if (kind === 'map') { mapEditor.load(); loadAllGenres(); }
+                });
+            });
+
+            function showRulesView(view) {
+                page.querySelectorAll('.au-viewtoggle button').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-view') === view); });
+                page.querySelector('.au-rules-table').style.display = view === 'table' ? '' : 'none';
+                page.querySelector('.au-rules-text').style.display = view === 'text' ? '' : 'none';
+                if (view === 'text') { rulesEditor.load(); } else { loadList('rules'); }
+            }
+
+            page.querySelectorAll('.au-viewtoggle button').forEach(function (b) {
+                b.addEventListener('click', function () {
+                    var view = b.getAttribute('data-view');
+                    if (view === 'table' && rulesEditor.dirty() && !window.confirm('Leave the text editor without saving?')) { return; }
+                    showRulesView(view);
+                });
+            });
+
+
+
+
+            function setStatus(s) {
+                var el2 = el('TaggerFinStatus');
+                if (!s || (!s.Running && !s.Message)) { el2.textContent = ''; return; }
+                var what = { AlbumArtists: 'Album artists', Genres: 'Genres', Automatic: 'Automatic run', NfoFiles: 'NFO files' }[s.Scope] || s.Scope;
+                el2.textContent = s.Running
+                    ? what + ' ' + (s.Apply ? 'applying' : 'preview') + ' running: ' + Math.round(s.Progress || 0) + '%'
+                    : what + ': ' + s.Message;
+            }
+
+            function poll() {
+                return getJson('TaggerFin/Status').then(function (s) {
+                    setStatus(s);
+                    if (s.Running) {
+                        if (!polling) { polling = setInterval(poll, 3000); }
+                    } else if (polling) {
+                        clearInterval(polling);
+                        polling = null;
+                        if (state[current]) { loadList(current); }
+                        load();
+                    }
+                });
+            }
+
+            // ---- Write tags ------------------------------------------------------------------------
+            var tags = { process: 'NamesGenres', page: 1, picked: {}, previewKey: null, max: 50, polling: null,
+                filter: { Artists: [], Genres: [], Decades: [], Fields: [], Nfo: [] }, options: {} };
+            var processHelp = {
+                NamesGenres: 'Writes each song\'s album artist and genres, as Jellyfin has them now, into the file. Nothing else.',
+                Other: 'A separate batch for other fields, when Jellyfin has better data than the files: tick the fields to write. Albums written here are tracked apart from Album artist & genres.'
+            };
+
+            function tagFields() {
+                return tags.process === 'NamesGenres' ? ['AlbumArtists', 'Genres']
+                    : Array.prototype.filter.call(page.querySelectorAll('.au-otherfields input'), function (b) { return b.checked; }).map(function (b) { return b.value; });
+            }
+
+            function pickedIds() { return Object.keys(tags.picked); }
+
+            function selectionKey() { return tags.process + '|' + tagFields().join(',') + '|' + pickedIds().sort().join(','); }
+
+            function updatePicked() {
+                var n = pickedIds().length;
+                el('AuTagPicked').textContent = n + ' of ' + tags.max + ' albums selected';
+                el('AuTagWrite').disabled = !(tags.enabled && n > 0 && tags.previewKey === selectionKey());
+            }
+
+            function loadTags() {
+                return getJson('TaggerFin/Tags/Status').then(function (st) {
+                    tags.max = st.MaxAlbums;
+                    page.querySelectorAll('.au-tagmax').forEach(function (x) { x.textContent = st.MaxAlbums; });
+                    el('AuTagDays').value = st.TagBackupDays;
+                    page.querySelector('.au-tagoff').style.display = st.Enabled ? 'none' : '';
+                    tags.enabled = st.Enabled;
+                    page.querySelector('.au-tagdisable').style.display = st.Enabled ? '' : 'none';
+                    el('AuTagWriteHelp').textContent = st.Enabled ? 'Preview first. You will be asked twice.' : 'Turn writing on (above) to write.';
+                    updatePicked();
+                    if (!st.Library) { Dashboard.alert('The tag library did not load, so tags cannot be written. Check Jellyfin\'s log.'); }
+                    showTagRun(st.Run);
+                    loadScanSummary();
+                    loadTagAlbums(); loadBatches();
+                });
+            }
+
+            function showTagRun(run) {
+                if (run && run.Running) {
+                    el('TaggerFinStatus').textContent = (run.Message || 'Working…') + ' (' + Math.round(run.Progress || 0) + '%)';
+                    if (!tags.polling) {
+                        tags.polling = setInterval(function () {
+                            getJson('TaggerFin/Tags/Status').then(function (st) {
+                                if (!st.Run.Running) {
+                                    clearInterval(tags.polling); tags.polling = null;
+                                    el('TaggerFinStatus').textContent = st.Run.Message || 'Done.';
+                                    tags.picked = {}; tags.previewKey = null; el('AuTagFiles').innerHTML = ''; el('AuTagSummary').textContent = '';
+                                    loadTagAlbums(); loadBatches(); loadScanSummary();
+                                } else { showTagRun(st.Run); }
+                            });
+                        }, 2000);
+                    }
+                } else if (run && run.Message && run.Finished) {
+                    el('TaggerFinStatus').textContent = run.Message;
+                }
+            }
+
+            function loadTagAlbums() {
+                var token = (tags.loadToken || 0) + 1; tags.loadToken = token;
+                el('AuTagAlbums').innerHTML = '<tr><td colspan="7" class="au-muted">Loading, and reading this page\'s files…</td></tr>';
+                return getJson('TaggerFin/Tags/Albums', {
+                    process: tags.process, page: tags.page, pageSize: 20, search: el('AuTagSearch').value, show: el('AuTagShow').value, filter: JSON.stringify(tags.filter)
+                }).then(function (r) {
+                    if (token !== tags.loadToken) { return; }
+                    tags.page = r.Page;
+                    tags.items = r.Items;
+                    var written = el('AuTagShow').value === 'written';
+                    el('AuTagAlbums').innerHTML = r.Items.map(function (a) {
+                        return '<tr><td class="au-skipcell">' + (written ? '' : '<input type="checkbox" class="au-skip" data-id="' + a.Id + '"' + (tags.picked[a.Id] ? ' checked' : '') + ' />') + '</td>' +
+                            '<td>' + esc(a.AlbumArtist) + '</td><td>' + esc(a.Name) + '</td><td class="au-num">' + (a.Year || '') + '</td>' +
+                            '<td>' + (a.Differ == null ? '<span class="au-muted">not scanned</span>'
+                                : a.Differ === 0 ? '<span class="au-ok">all ' + a.Files + ' match</span>'
+                                : '<span class="au-flag">' + a.Differ + ' of ' + a.Files + ' differ</span><div class="au-muted">' + esc(a.DifferFields) + '</div>') + '</td>' +
+                            '<td>' + ({ matches: '<span class="au-ok">matches</span>', differs: '<span class="au-flag">differs</span>', none: '<span class="au-muted">none</span>' }[a.Nfo] || '') + '</td>' +
+                            '<td class="au-actions">' + (written ? '<span class="au-muted">written ' + new Date(a.Written).toLocaleString() + '</span> ' +
+                                '<button type="button" class="au-btn" data-forget="' + a.Id + '">Allow again</button>' : '') + '</td></tr>';
+                    }).join('') || '<tr><td colspan="7" class="au-muted">' + (el('AuTagShow').value === 'needs' ? 'Nothing scanned needs tagging. Browse Not written yet (each page is read as you go) or press Scan files.' : 'No albums here.') + '</td></tr>';
+                    el('AuTagAlbums').querySelectorAll('input[data-id]').forEach(function (b) {
+                        b.addEventListener('change', function () {
+                            var id = b.getAttribute('data-id');
+                            if (b.checked) {
+                                if (pickedIds().length >= tags.max) { b.checked = false; Dashboard.alert('At most ' + tags.max + ' albums per batch.'); return; }
+                                tags.picked[id] = true;
+                            } else { delete tags.picked[id]; }
+                            updatePicked();
+                        });
+                    });
+                    el('AuTagAlbums').querySelectorAll('[data-forget]').forEach(function (b) {
+                        b.addEventListener('click', function () {
+                            if (!window.confirm('Let this album be written again by this process?')) { return; }
+                            postJson('TaggerFin/Tags/Forget?albumId=' + b.getAttribute('data-forget') + '&process=' + tags.process, {}).then(loadTagAlbums);
+                        });
+                    });
+                    var pg = el('AuTagPager');
+                    pg.innerHTML = r.Pages <= 1 ? '' :
+                        '<button is="emby-button" type="button" class="raised emby-button" data-go="' + (r.Page - 1) + '"' + (r.Page === 1 ? ' disabled' : '') + '><span>‹ Previous</span></button>' +
+                        '<span>Page ' + r.Page + ' of ' + r.Pages + ' (' + r.Total + ' albums)</span>' +
+                        '<button is="emby-button" type="button" class="raised emby-button" data-go="' + (r.Page + 1) + '"' + (r.Page === r.Pages ? ' disabled' : '') + '><span>Next ›</span></button>';
+                    pg.querySelectorAll('[data-go]').forEach(function (b) {
+                        b.addEventListener('click', function () { tags.page = parseInt(b.getAttribute('data-go'), 10); loadTagAlbums(); });
+                    });
+                    updatePicked();
+                });
+            }
+
+            // ---- filter menu: tick artists, genres… to narrow the album list --------------------------
+            var groupNames = { Artists: 'Artist', Genres: 'Genre', Decades: 'Decade', Fields: 'Differs in', Nfo: 'album.nfo' };
+
+            function filterLabel(group, v) {
+                return group === 'Decades' ? (v === 0 ? 'No year' : v + 's')
+                    : group === 'Fields' ? (fieldNames[v] || v)
+                    : group === 'Nfo' ? { matches: 'matches Jellyfin', differs: 'differs', none: 'no file' }[v] : v;
+            }
+
+            function filterValue(group, v) { return group === 'Decades' ? parseInt(v, 10) : v; }
+
+            function renderFilterGroup(box) {
+                var group = box.getAttribute('data-group');
+                var find = box.querySelector('input[type=search]');
+                var q = find ? find.value.trim().toLowerCase() : '';
+                var picked = tags.filter[group];
+                var all = (tags.options[group] || []).map(function (o) { return { value: filterValue(group, o.Value), albums: o.Albums }; });
+                // A ticked value stays listed even when the search leaves it no albums, so it can be unticked.
+                picked.forEach(function (v) {
+                    if (!all.some(function (o) { return o.value === v; })) { all.unshift({ value: v, albums: 0 }); }
+                });
+                var rows = all.filter(function (o) { return !q || String(filterLabel(group, o.value)).toLowerCase().indexOf(q) >= 0; });
+                box.querySelector('.au-filteropts').innerHTML = rows.slice(0, 200).map(function (o) {
+                    return '<label><input type="checkbox" value="' + esc(o.value) + '"' + (picked.indexOf(o.value) >= 0 ? ' checked' : '') + ' /><span>' +
+                        esc(filterLabel(group, o.value)) + '</span><span class="au-count">' + o.albums + '</span></label>';
+                }).join('') + (rows.length > 200 ? '<div class="au-muted">' + (rows.length - 200) + ' more: type above to find them.</div>' : '') ||
+                    '<div class="au-muted">' + (group === 'Fields' ? 'None among the albums read so far.' : 'None.') + '</div>';
+            }
+
+            function filterBoxes() { return Array.prototype.slice.call(el('AuTagFilterMenu').querySelectorAll('[data-group]')); }
+
+            function loadFilterOptions() {
+                var token = (tags.optionToken || 0) + 1; tags.optionToken = token;
+                return getJson('TaggerFin/Tags/FilterOptions', { process: tags.process, search: el('AuTagSearch').value, show: el('AuTagShow').value }).then(function (r) {
+                    if (token !== tags.optionToken) { return; }
+                    tags.options = r;
+                    filterBoxes().forEach(renderFilterGroup);
+                });
+            }
+
+            function refreshFilters() { if (!el('AuTagFilterMenu').hidden) { loadFilterOptions(); } }
+
+            function renderFilterChips() {
+                var n = 0;
+                el('AuTagFilterChips').innerHTML = Object.keys(groupNames).map(function (group) {
+                    return tags.filter[group].map(function (v) {
+                        n++;
+                        return '<button type="button" data-group="' + group + '" data-value="' + esc(v) + '" title="Remove this filter">' +
+                            groupNames[group] + ': ' + esc(filterLabel(group, v)) + ' ✕</button>';
+                    }).join('');
+                }).join('');
+                el('AuTagFilter').querySelector('span').textContent = 'Filters' + (n ? ' (' + n + ')' : '') + ' ▾';
+            }
+
+            function setFilter(group, v, on) {
+                tags.filter[group] = tags.filter[group].filter(function (x) { return x !== v; }).concat(on ? [v] : []);
+                filtersChanged();
+            }
+
+            function filtersChanged() {
+                renderFilterChips();
+                tags.page = 1;
+                clearTimeout(filtersChanged.t);
+                filtersChanged.t = setTimeout(loadTagAlbums, 300);
+            }
+
+            function openFilters(open) {
+                el('AuTagFilterMenu').hidden = !open;
+                el('AuTagFilter').setAttribute('aria-expanded', open ? 'true' : 'false');
+                if (open) { filterBoxes().forEach(renderFilterGroup); loadFilterOptions(); }
+            }
+
+            el('AuTagFilter').addEventListener('click', function () { openFilters(el('AuTagFilterMenu').hidden); });
+            el('AuTagFilterDone').addEventListener('click', function () { openFilters(false); });
+            el('AuTagFilterClear').addEventListener('click', function () {
+                Object.keys(tags.filter).forEach(function (g) { tags.filter[g] = []; });
+                filterBoxes().forEach(renderFilterGroup);
+                filtersChanged();
+            });
+            el('AuTagFilterMenu').addEventListener('change', function (e) {
+                if (!e.target.matches('input[type=checkbox]')) { return; }
+                var group = e.target.closest('[data-group]').getAttribute('data-group');
+                setFilter(group, filterValue(group, e.target.value), e.target.checked);
+            });
+            el('AuTagFilterMenu').addEventListener('input', function (e) {
+                if (e.target.matches('input[type=search]')) { renderFilterGroup(e.target.closest('[data-group]')); }
+            });
+            el('AuTagFilterChips').addEventListener('click', function (e) {
+                var b = e.target.closest('button[data-group]');
+                if (!b) { return; }
+                var group = b.getAttribute('data-group');
+                setFilter(group, filterValue(group, b.getAttribute('data-value')), false);
+                if (!el('AuTagFilterMenu').hidden) { filterBoxes().forEach(renderFilterGroup); }
+            });
+            page.addEventListener('click', function (e) {
+                if (!el('AuTagFilterMenu').hidden && !e.target.closest('.au-filterwrap') && !e.target.closest('.au-filterchips')) { openFilters(false); }
+            });
+            page.addEventListener('keydown', function (e) { if (e.key === 'Escape') { openFilters(false); } });
+
+            var fieldNames = { AlbumArtists: 'album artist', Genres: 'genres', Artists: 'artist', Album: 'album title', Title: 'track title', Year: 'year', Numbers: 'track numbers', Cover: 'cover art' };
+
+            function loadScanSummary() {
+                return getJson('TaggerFin/Tags/ScanSummary').then(function (r) {
+                    if (!r.Albums) { el('AuTagScanSummary').textContent = 'No scan yet.'; return; }
+                    var fields = Object.keys(r.ByField).filter(function (f) { return r.ByField[f] > 0; })
+                        .map(function (f) { return fieldNames[f] + ' in ' + r.ByField[f]; }).join(', ');
+                    el('AuTagScanSummary').innerHTML = 'Last scan ' + new Date(r.Last).toLocaleString() + ', ' + r.Albums + ' albums. ' +
+                        '<b>' + r.NeedNamesGenres + '</b> albums need album artist or genre tags; <b>' + r.NeedOther + '</b> differ in other fields' +
+                        (fields ? ' (albums with differences: ' + esc(fields) + ')' : '') + '. album.nfo: ' + r.NfoDiffers + ' differ from Jellyfin, ' + r.NfoNone + ' albums have none.';
+                });
+            }
+
+            el('AuTagScan').addEventListener('click', function () {
+                postJson('TaggerFin/Tags/Scan', {}).then(function () {
+                    getJson('TaggerFin/Tags/Status').then(function (st) { showTagRun(st.Run); });
+                }, function () { Dashboard.alert('Something is already going.'); });
+            });
+
+            function fmtBytes(n) { return n >= 1073741824 ? (n / 1073741824).toFixed(1) + ' GB' : (n / 1048576).toFixed(1) + ' MB'; }
+
+            function purge(batch) {
+                if (!window.confirm(batch ? 'Delete this batch\'s backups to free space? It can\'t be undone after that. Its albums stay marked as written.'
+                    : 'Delete the backups of every batch to free space? None of them can be undone after that. Their albums stay marked as written.')) { return; }
+                postJsonFor('TaggerFin/Tags/Purge' + (batch ? '?batch=' + encodeURIComponent(batch) : ''), {}).then(function (r) {
+                    el('TaggerFinStatus').textContent = r.Message; loadBatches();
+                }, function () { Dashboard.alert('A tag batch is going. Purge when it finishes.'); });
+            }
+
+            el('AuTagPurgeAll').addEventListener('click', function () { purge(null); });
+
+            function loadStorage() {
+                return getJson('TaggerFin/Storage').then(function (r) {
+                    el('AuStorage').textContent = 'Preview reports: ' + r.Previews + ', ' + fmtBytes(r.PreviewBytes) +
+                        '. Undo records: ' + r.Runs + ', ' + fmtBytes(r.RunBytes) + ', plus ' + fmtBytes(r.NfoBackupBytes) + ' of album.nfo backups' +
+                        (r.OldestRun ? ' (oldest ' + new Date(r.OldestRun).toLocaleString() + ')' : '') + '.';
+                });
+            }
+
+            function purgeStorage(query, question) {
+                if (!window.confirm(question)) { return; }
+                postJsonFor('TaggerFin/Storage/Purge?' + query, {}).then(function (r) {
+                    el('TaggerFinStatus').textContent = r.Message; loadStorage();
+                }, function () { Dashboard.alert('A run is going. Try again when it finishes.'); });
+            }
+
+            el('AuPurgePreviews').addEventListener('click', function () {
+                purgeStorage('previews=true', 'Delete the preview reports (all but the newest)? Undo doesn\'t use them.');
+            });
+            el('AuPurgeRuns').addEventListener('click', function () {
+                var d = parseInt(el('AuPurgeDays').value, 10);
+                if (isNaN(d) || d < 0) { Dashboard.alert('Enter a number of days.'); return; }
+                purgeStorage('runsOlderThanDays=' + d, 'Delete undo records (and their album.nfo backups) older than ' + d + ' days? Those runs can\'t be undone after that.');
+            });
+            loadStorage();
+
+            function loadBatches() {
+                return getJson('TaggerFin/Tags/Batches').then(function (list) {
+                    var total = list.reduce(function (n, b) { return n + (b.BackupBytes || 0); }, 0);
+                    el('AuTagRetention').textContent = 'Backups are kept for ' + el('AuTagDays').value + ' days, then deleted with their batch. They take ' + fmtBytes(total) + ' now.';
+                    el('AuTagPurgeAll').disabled = total === 0;
+                    el('AuTagBatches').innerHTML = list.map(function (b) {
+                        return '<tr><td>' + new Date(b.Created).toLocaleString() + '</td><td>' + (b.Process === 'NamesGenres' ? 'Album artist &amp; genres' : 'Other: ' + esc(b.Fields.join(', '))) + '</td>' +
+                            '<td>' + b.AlbumNames.slice(0, 3).map(esc).join('<br>') + (b.AlbumNames.length > 3 ? '<br><span class="au-muted">+' + (b.AlbumNames.length - 3) + ' more</span>' : '') + '</td>' +
+                            '<td class="au-num">' + b.Files.length + '</td><td class="au-num">' + (b.Purged ? '<span class="au-muted">purged</span>' : fmtBytes(b.BackupBytes)) + '</td>' +
+                            '<td class="au-muted">' + esc(b.Message) + '</td>' +
+                            '<td class="au-actions">' + (b.Undone ? '<span class="au-muted">undone</span> ' : b.Purged ? '' : '<button type="button" class="au-btn au-danger" data-undo="' + esc(b.Id) + '">Undo</button> ') +
+                            (b.Purged || !b.BackupBytes ? '' : '<button type="button" class="au-btn" data-purge="' + esc(b.Id) + '">Purge</button>') + '</td></tr>';
+                    }).join('') || '<tr><td colspan="7" class="au-muted">No batches yet.</td></tr>';
+                    el('AuTagBatches').querySelectorAll('[data-purge]').forEach(function (b) {
+                        b.addEventListener('click', function () { purge(b.getAttribute('data-purge')); });
+                    });
+                    el('AuTagBatches').querySelectorAll('[data-undo]').forEach(function (b) {
+                        b.addEventListener('click', function () {
+                            if (!window.confirm('Put every file of this batch back as it was before? Files changed since are left alone.')) { return; }
+                            postJson('TaggerFin/Tags/Undo?batch=' + encodeURIComponent(b.getAttribute('data-undo')), {}).then(function () {
+                                getJson('TaggerFin/Tags/Status').then(function (st) { showTagRun(st.Run); });
+                            }, function () { Dashboard.alert('A tag batch is already going.'); });
+                        });
+                    });
+                });
+            }
+
+            el('AuTagPreview').addEventListener('click', function () {
+                var ids = pickedIds(), fields = tagFields();
+                if (!ids.length) { Dashboard.alert('Pick some albums first.'); return; }
+                if (!fields.length) { Dashboard.alert('Tick at least one field.'); return; }
+                el('AuTagSummary').textContent = 'Reading the files…';
+                el('AuTagFiles').innerHTML = '';
+                var key = selectionKey();
+                postJsonFor('TaggerFin/Tags/Preview', { Process: tags.process, Fields: fields, AlbumIds: ids }).then(function (r) {
+                    el('AuTagSummary').textContent = r.Albums + ' albums: ' + r.FilesToWrite + ' files would change, ' + r.FilesUnchanged + ' already match' +
+                        (r.Unsupported.length ? ', ' + r.Unsupported.length + ' can\'t be read (left alone)' : '') +
+                        (r.Refused.length ? ', ' + r.Refused.length + ' albums refused (written before)' : '') + '.';
+                    var shown = r.Files.slice(0, 300);
+                    el('AuTagFiles').innerHTML = shown.map(function (f) {
+                        return '<div class="au-filebox"><div class="au-path">' + esc(f.Path) + '</div>' + f.Changes.map(function (c) {
+                            return '<div><b>' + esc(c.Field) + '</b>: <span class="au-old">' + (esc(c.InFile) || '<i>empty</i>') + '</span> → <span class="au-new">' + esc(c.InJellyfin) + '</span></div>';
+                        }).join('') + '</div>';
+                    }).join('') + (r.Files.length > shown.length ? '<p class="au-muted">… and ' + (r.Files.length - shown.length) + ' more files.</p>' : '') +
+                        (r.Unsupported.length ? '<details><summary class="au-muted">Files that can\'t be read</summary><pre>' + r.Unsupported.map(esc).join('\n') + '</pre></details>' : '');
+                    tags.previewKey = r.FilesToWrite > 0 ? key : null;
+                    updatePicked();
+                }, function () { el('AuTagSummary').textContent = 'Preview failed.'; });
+            });
+
+            el('AuTagWrite').addEventListener('click', function () {
+                if (tags.previewKey !== selectionKey()) { Dashboard.alert('The selection changed: preview again.'); return; }
+                var summary = el('AuTagSummary').textContent;
+                if (!window.confirm('Write tags into the music files?\n\n' + summary + '\n\nEvery file is backed up first.')) { return; }
+                var typed = window.prompt('Type WRITE to change these files.');
+                if (typed !== 'WRITE') { return; }
+                postJson('TaggerFin/Tags/Write', { Process: tags.process, Fields: tagFields(), AlbumIds: pickedIds(), Confirm: 'WRITE' }).then(function () {
+                    el('AuTagWrite').disabled = true;
+                    getJson('TaggerFin/Tags/Status').then(function (st) { showTagRun(st.Run); });
+                }, function () { Dashboard.alert('Could not start: a batch is already going, or writing is off.'); });
+            });
+
+            page.querySelectorAll('.au-process button').forEach(function (b) {
+                b.addEventListener('click', function () {
+                    tags.process = b.getAttribute('data-process');
+                    tags.filter.Fields = []; tags.options = {}; renderFilterChips(); openFilters(false);
+                    page.querySelectorAll('.au-process button').forEach(function (x) { x.classList.toggle('active', x === b); });
+                    page.querySelector('.au-otherfields').style.display = tags.process === 'Other' ? '' : 'none';
+                    page.querySelector('.au-processhelp').textContent = processHelp[tags.process];
+                    tags.picked = {}; tags.previewKey = null; tags.page = 1;
+                    el('AuTagFiles').innerHTML = ''; el('AuTagSummary').textContent = '';
+                    loadTagAlbums();
+                });
+            });
+            page.querySelector('.au-processhelp').textContent = processHelp.NamesGenres;
+            page.querySelectorAll('.au-otherfields input').forEach(function (b) { b.addEventListener('change', updatePicked); });
+            (function () {
+                var t = null;
+                el('AuTagSearch').addEventListener('input', function () { clearTimeout(t); t = setTimeout(function () { tags.page = 1; loadTagAlbums(); refreshFilters(); }, 300); });
+            })();
+            el('AuTagShow').addEventListener('change', function () { tags.page = 1; loadTagAlbums(); refreshFilters(); });
+            el('AuTagPageAll').addEventListener('click', function () {
+                (tags.items || []).forEach(function (a) { if (pickedIds().length < tags.max) { tags.picked[a.Id] = true; } });
+                loadTagAlbums();
+            });
+            el('AuTagClear').addEventListener('click', function () { tags.picked = {}; tags.previewKey = null; loadTagAlbums(); });
+            el('AuTagEnable').addEventListener('click', function () {
+                if (!el('AuTagAgree').checked) { Dashboard.alert('Tick "I understand this changes my music files" first.'); return; }
+                postJson('TaggerFin/Tags/Enable?enabled=true&backupDays=' + (parseInt(el('AuTagDays').value, 10) || 30), {}).then(loadTags);
+            });
+            el('AuTagDisable').addEventListener('click', function (e) {
+                e.preventDefault();
+                postJson('TaggerFin/Tags/Enable?enabled=false', {}).then(loadTags);
+            });
+
+            page.querySelectorAll('.au-tab').forEach(function (b) {
+                b.addEventListener('click', function () { showTab(b.getAttribute('data-tab')); });
+            });
+
+            Object.keys(state).forEach(function (name) {
+                var p = panel(name);
+                var timer = null;
+                p.querySelector('.au-search').addEventListener('input', function () {
+                    clearTimeout(timer);
+                    timer = setTimeout(function () { state[name].page = 1; loadList(name); }, 300);
+                });
+                if (p.querySelector('.au-show')) {
+                    p.querySelector('.au-show').addEventListener('change', function () { state[name].page = 1; loadList(name); });
+                }
+                p.querySelector('.au-size').addEventListener('change', function () { state[name].page = 1; loadList(name); });
+            });
+
+            var subHelp = {
+                notdone: 'Artists with no genres chosen yet whose albums would change (artist page and genre mapping). Choose genres… moves an artist to "Chosen, not applied".',
+                pending: 'Artists you chose genres for whose albums don\'t all have them yet. Apply here sets just these artists.',
+                applied: 'Artists you chose genres for, with every album already set. Nothing to do.',
+                all: 'Every album artist.',
+                skipped: 'Artists you unticked: their albums keep their own genres.'
+            };
+
+            function setSubTab(show) {
+                var p = panel('genres');
+                p.querySelector('.au-show').value = show;
+                p.querySelectorAll('.au-subtabs button').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-show') === show); });
+                p.querySelector('.au-subhelp').textContent = subHelp[show] || '';
+                state.genres.page = 1;
+                loadList('genres');
+            }
+
+            panel('genres').querySelectorAll('.au-subtabs button').forEach(function (b) {
+                b.addEventListener('click', function () { setSubTab(b.getAttribute('data-show')); });
+            });
+            panel('genres').querySelector('.au-subhelp').textContent = subHelp.notdone;
+
+            page.querySelectorAll('.au-run').forEach(function (b) {
+                b.addEventListener('click', function () {
+                    var scope = b.getAttribute('data-scope');
+                    var apply = b.getAttribute('data-apply') === 'true';
+                    var gp = panel('genres');
+                    var gShow = gp.querySelector('.au-show').value;
+                    var gTab = (gp.querySelector('.au-subtabs button.active') || {}).textContent || 'this list';
+                    if (apply && !window.confirm(scope === 'Genres'
+                        ? 'Set genres in Jellyfin for the ' + (state.genres.total || 0) + ' artists in "' + gTab + '"' +
+                          (gp.querySelector('.au-search').value ? ' matching your search' : '') +
+                          ' (unticked ones excepted)? Other tabs are left alone. "Undo last TaggerFin run" takes it back.'
+                        : scope === 'NfoFiles'
+                        ? 'Write the album artists Jellyfin has now (and your chosen genres) into every existing album.nfo? Nothing in Jellyfin changes. The old files are kept, and "Undo last TaggerFin run" puts them back.'
+                        : 'Rename album artists in Jellyfin, except the ones skipped? This can be undone with "Undo last TaggerFin run".')) {
+                        return;
+                    }
+                    var body = { Scope: scope, Apply: apply };
+                    if (scope === 'Genres' && apply) { body.Show = gShow; body.Search = gp.querySelector('.au-search').value; }
+                    postJson('TaggerFin/Run', body).then(function () {
+                        poll();
+                    }).catch(function () {
+                        Dashboard.alert('A run is already going. Wait for it to finish.');
+                    });
+                });
+            });
+
+            page.addEventListener('pageshow', function () {
+                load();
+                showTab(current);
+                poll();
+            });
+
+            el('TaggerFinConfigForm').addEventListener('submit', function (e) {
+                e.preventDefault();
+                save();
+                return false;
+            });
+
+            el('TaggerFinRefresh').addEventListener('click', load);
+
+            function openDialog(d) { if (d.showModal) { d.showModal(); } else { d.setAttribute('open', ''); } }
+            function closeDialog(d) { if (d.close) { d.close(); } else { d.removeAttribute('open'); } }
+
+            page.querySelectorAll('.au-rules-help').forEach(function (a) {
+                a.addEventListener('click', function (e) { e.preventDefault(); openDialog(el('TaggerFinRulesDialog')); });
+            });
+
+            // ---- manual rules ---------------------------------------------------------------
+            var editing = null;
+
+            function openRule(o) {
+                editing = o.replacing || null;
+                el('AuRuleTitle').textContent = o.title || 'Custom name';
+                el('AuRuleHint').textContent = o.hint || '';
+                el('AuRuleVariant').value = o.variant || '';
+                el('AuRuleCanonical').value = o.canonical || '';
+                fillNames();
+                openDialog(el('AuRuleDialog'));
+                el('AuRuleCanonical').focus();
+                el('AuRuleCanonical').select();
+            }
+
+            // Names to offer: every name a rule already gives (dropdown), plus all album artists (typing suggestions).
+            function fillNames() {
+                getJson('TaggerFin/Rules', { page: 1, pageSize: 100 }).then(function (r) {
+                    var seen = {};
+                    var names = [];
+                    r.Items.forEach(function (x) {
+                        var k = x.Canonical.toLowerCase();
+                        if (!seen[k]) { seen[k] = true; names.push(x.Canonical); }
+                    });
+                    names.sort(function (a, b) { return a.localeCompare(b); });
+                    el('AuRuleExisting').innerHTML = '<option value="">Pick an existing name…</option>' +
+                        names.map(function (n) { return '<option value="' + esc(n) + '">' + esc(n) + '</option>'; }).join('');
+                    el('AuRuleExistingWrap').style.display = names.length ? '' : 'none';
+                });
+                if (!el('AuNameList').childElementCount) {
+                    getJson('Artists/AlbumArtists', { Recursive: true, Fields: 'None', EnableImages: false, EnableUserData: false }).then(function (r) {
+                        el('AuNameList').innerHTML = (r.Items || []).map(function (a) { return '<option value="' + esc(a.Name) + '"></option>'; }).join('');
+                    });
+                }
+            }
+
+            el('AuRuleExisting').addEventListener('change', function () {
+                if (this.value) { el('AuRuleCanonical').value = this.value; }
+            });
+
+            // Saving a rule puts its changes in the tab's Apply list (ticked); nothing changes until Apply.
+            function previewAfterSave(scope) {
+                return postJson('TaggerFin/Run', { Scope: scope, Apply: false }).then(function () {
+                    poll();
+                    el('TaggerFinStatus').textContent = 'Saved. Its changes are being added to the ' +
+                        (scope === 'Genres' ? 'Genres' : 'Album artists') + ' list, ticked; press Apply there (or untick what you don\'t want).';
+                }, function () {
+                    el('TaggerFinStatus').textContent = 'Saved. Another run is going; press Preview when it finishes to see the changes.';
+                });
+            }
+
+            // ---- look-alike album artist names --------------------------------------------------------
+            var lookGroups = [];
+
+            function loadLookAlikes() {
+                return getJson('TaggerFin/LookAlikes').then(function (groups) {
+                    lookGroups = groups;
+                    var same = groups.filter(function (g) { return g.Kind === 'same'; }).length;
+                    el('AuLookCount').textContent = ': ' + same + ' sets of the same name spelled differently, ' + (groups.length - same) + ' near misses';
+                    el('AuLookList').innerHTML = groups.map(function (g, n) {
+                        return '<div class="au-lookgroup"><span class="au-kind ' + g.Kind + '">' + g.Kind + '</span>' + g.Names.map(function (x, k) {
+                            return '<span class="au-chip">' + esc(x.Name) + ' <span class="au-muted">' + x.Albums + (x.Albums === 1 ? ' album' : ' albums') + '</span></span>' +
+                                '<button type="button" class="au-btn" data-g="' + n + '" data-k="' + k + '">Merge into this</button>';
+                        }).join(' ') + '</div>';
+                    }).join('') || '<div class="au-muted">No look-alikes.</div>';
+                    el('AuLookList').querySelectorAll('button[data-g]').forEach(function (b) {
+                        b.addEventListener('click', function () {
+                            var g = lookGroups[parseInt(b.getAttribute('data-g'), 10)];
+                            var keep = g.Names[parseInt(b.getAttribute('data-k'), 10)].Name;
+                            var others = g.Names.map(function (x) { return x.Name; }).filter(function (x) { return x !== keep; });
+                            if (!window.confirm('Merge into "' + keep + '"?\n\nThis saves a rule turning ' + others.map(function (o) { return '"' + o + '"'; }).join(', ') +
+                                ' into "' + keep + '" (also for new albums), re-ticks those renames if you had unticked them, and applies them now ' +
+                                '(album artists in Jellyfin and album.nfo). Undo can put it back.')) { return; }
+                            b.disabled = true;
+                            b.closest('.au-lookgroup').style.opacity = '.5';
+                            postJson('TaggerFin/LookAlikes/Merge', { Keep: keep, Others: others }).then(function () {
+                                el('TaggerFinStatus').textContent = 'Merging into "' + keep + '"…';
+                                poll();
+                                var wait = setInterval(function () {
+                                    getJson('TaggerFin/Status').then(function (st) {
+                                        if (st.Running) { return; }
+                                        clearInterval(wait);
+                                        el('TaggerFinStatus').textContent = st.Message || 'Merged.';
+                                        loadLookAlikes(); loadList('rules'); loadList('albumartists');
+                                    });
+                                }, 2000);
+                            }, function (e) {
+                                b.disabled = false; b.closest('.au-lookgroup').style.opacity = '';
+                                Dashboard.alert(e && e.status === 409 ? 'A run is going. Merge again when it finishes.' : 'Could not merge.');
+                            });
+                        });
+                    });
+                });
+            }
+
+            page.querySelector('.au-lookalikes').addEventListener('toggle', function () { if (this.open) { loadLookAlikes(); } });
+            loadLookAlikes();
+
+            function saveRule(variant, canonical, replacing) {
+                variant = (variant || '').trim();
+                canonical = (canonical || '').trim();
+                if (!variant || !canonical) {
+                    Dashboard.alert('Fill in both names.');
+                    return Promise.reject();
+                }
+                return postJson('TaggerFin/Rules', { Variant: variant, Canonical: canonical, Replacing: replacing }).then(function () {
+                    loadList('rules');
+                    return previewAfterSave('AlbumArtists');
+                }, function () {
+                    Dashboard.alert('Could not save the rule.');
+                    return Promise.reject();
+                });
+            }
+
+            function deleteRule(variant) {
+                if (!window.confirm('Delete the rule for “' + variant + '”?')) { return; }
+                ApiClient.ajax({ type: 'DELETE', url: ApiClient.getUrl('TaggerFin/Rules', { variant: variant }) }).then(function () {
+                    loadList('rules');
+                    el('TaggerFinStatus').textContent = 'Rule deleted. Press Preview on the Album artists tab to see its effect.';
+                }, function () { Dashboard.alert('Could not delete the rule.'); });
+            }
+
+            el('AuRuleSave').addEventListener('click', function () {
+                saveRule(el('AuRuleVariant').value, el('AuRuleCanonical').value, editing).then(function () {
+                    closeDialog(el('AuRuleDialog'));
+                }, function () {});
+            });
+            el('AuRuleKeep').addEventListener('click', function () {
+                el('AuRuleCanonical').value = el('AuRuleVariant').value;
+                el('AuRuleSave').click();
+            });
+            el('AuRuleCancel').addEventListener('click', function () { closeDialog(el('AuRuleDialog')); });
+            el('AuRuleDialog').addEventListener('click', function (e) {
+                if (e.target === this) { closeDialog(this); }
+            });
+
+            el('AuAddRule').addEventListener('click', function () {
+                saveRule(el('AuNewVariant').value, el('AuNewCanonical').value, null).then(function () {
+                    el('AuNewVariant').value = '';
+                    el('AuNewCanonical').value = '';
+                }, function () {});
+            });
+            el('AuNewCanonical').addEventListener('keydown', function (e) {
+                if (e.key === 'Enter') { e.preventDefault(); el('AuAddRule').click(); }
+            });
+            el('TaggerFinRulesClose').addEventListener('click', function () {
+                var d = el('TaggerFinRulesDialog');
+                if (d.close) { d.close(); } else { d.removeAttribute('open'); }
+            });
+            el('TaggerFinRulesDialog').addEventListener('click', function (e) {
+                // a click on the dark backdrop closes it too
+                if (e.target === this && this.close) { this.close(); }
+            });
+
+            el('TaggerFinRunNow').addEventListener('click', function () {
+                save().then(function () {
+                    return ApiClient.getScheduledTasks();
+                }).then(function (tasks) {
+                    var task = tasks.filter(function (t) { return t.Key === 'TaggerFinRun'; })[0];
+                    if (!task) { throw new Error('task not found'); }
+                    return ApiClient.startScheduledTask(task.Id);
+                }).then(function () {
+                    Dashboard.alert('Started. Progress is under Dashboard › Scheduled Tasks; press Refresh here when it finishes.');
+                }).catch(function () {
+                    Dashboard.alert('Could not start the task. Start "Unify artist names" from Dashboard › Scheduled Tasks.');
+                });
+            });
+        })();
+    </script>
+</div>
+</body>
+</html>

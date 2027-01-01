@@ -1,0 +1,316 @@
+using System.Globalization;
+using System.Text;
+
+namespace Jellyfin.Plugin.TaggerFin.Unify;
+
+/// <summary>
+/// Genre mapping rules, one per line:
+/// <code>
+/// metal => Metal                               rename: these genres (any case) become that
+/// hip hop, hiphop => Hip-Hop                   several spellings at once
+/// melodic, death, thrash => +Metal             add: a genre containing one of these words also gets Metal
+/// </code>
+/// Renames run first, then capitalising, then additions; the result never lists a genre twice.
+/// </summary>
+public sealed class GenreMap
+{
+    private readonly Dictionary<string, string> _renames = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<(string[] Phrases, string Genre)> _adds = [];
+    private static readonly char[] JoinSeparators = [';', '|', '\0'];
+
+    private readonly bool _capitalise;
+    private readonly bool _splitJoined;
+    private readonly bool _fixNumbers;
+
+    public GenreMap(string? text, bool capitalise, bool splitJoined = false, bool fixNumbers = false)
+    {
+        _capitalise = capitalise;
+        _splitJoined = splitJoined;
+        _fixNumbers = fixNumbers;
+        foreach (var rule in Parse(text))
+        {
+            if (rule.Add)
+            {
+                _adds.Add((rule.From.Select(Words).Where(w => w.Length > 2).ToArray(), rule.To));
+            }
+            else
+            {
+                foreach (var from in rule.From)
+                {
+                    _renames.TryAdd(from, rule.To);
+                }
+            }
+        }
+    }
+
+    /// <summary>True when the map would change nothing.</summary>
+    public bool IsEmpty => _renames.Count == 0 && _adds.Count == 0 && !_capitalise && !_splitJoined && !_fixNumbers;
+
+    /// <summary>The mapped genres: renamed, capitalised, with additions, without duplicates.</summary>
+    public string[] Apply(IReadOnlyList<string> genres)
+    {
+        var result = new List<string>();
+        void Add(string g)
+        {
+            if (g.Length > 0 && !result.Contains(g, StringComparer.OrdinalIgnoreCase))
+            {
+                result.Add(g);
+            }
+        }
+
+        foreach (var raw in Clean(genres))
+        {
+            var g = raw.Trim();
+            if (_renames.TryGetValue(g, out var renamed))
+            {
+                g = renamed;
+            }
+            else if (_capitalise && g.Any(char.IsLetter) && g == g.ToLowerInvariant())
+            {
+                g = Capitalise(g);
+            }
+
+            Add(g);
+        }
+
+        // Additions look at the genres as they now are (and at what earlier additions added).
+        foreach (var (phrases, genre) in _adds)
+        {
+            if (result.ToList().Any(g => phrases.Any(p => Words(g).Contains(p, StringComparison.Ordinal))))
+            {
+                Add(genre);
+            }
+        }
+
+        return [.. result];
+    }
+
+    /// <summary>
+    /// The first <paramref name="count"/> different genres of a best-first list, as the map spells them, plus
+    /// whatever the map adds to those. Placeholders ("Other") and genres the map merges don't use up a place.
+    /// </summary>
+    public string[] Top(IReadOnlyList<string> bestFirst, int count)
+    {
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var picks = new List<string>();
+        foreach (var genre in bestFirst)
+        {
+            if (picks.Count >= count)
+            {
+                break;
+            }
+
+            if (Apply([genre]) is [var name, ..] && !Placeholders.AreAllGenres([name]) && names.Add(name))
+            {
+                picks.Add(genre);
+            }
+        }
+
+        return Apply(picks);
+    }
+
+    /// <summary>Splits joined genres ("Rock; Metal") and turns ID3v1 numbers ("(17)") into names, if those fixes are on.</summary>
+    private IEnumerable<string> Clean(IReadOnlyList<string> genres)
+    {
+        foreach (var raw in genres)
+        {
+            var parts = _splitJoined && raw.IndexOfAny(JoinSeparators) >= 0
+                ? raw.Split(JoinSeparators, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+                : [raw];
+            foreach (var part in parts)
+            {
+                if (_fixNumbers && NumberCode(part) is { } code)
+                {
+                    // A known ID3v1 code becomes its name; any other bare number is dropped.
+                    if (code < Id3v1.Length)
+                    {
+                        yield return Id3v1[code];
+                    }
+
+                    continue;
+                }
+
+                yield return part;
+            }
+        }
+    }
+
+    /// <summary>"17", "(17)" → 17; anything else → null.</summary>
+    internal static int? NumberCode(string genre)
+    {
+        var g = genre.Trim().Trim('(', ')').Trim();
+        return g.Length is > 0 and <= 4 && g.All(char.IsAsciiDigit) ? int.Parse(g, CultureInfo.InvariantCulture) : null;
+    }
+
+    /// <summary>
+    /// Why a genre looks wrong, if it does: a bare number, several genres in one, odd characters,
+    /// a very long name, or the same name as another genre in different case. Empty when it looks fine.
+    /// </summary>
+    public static List<string> Flags(string genre, IReadOnlyCollection<string> allGenres)
+    {
+        var flags = new List<string>();
+        var g = genre.Trim();
+        if (NumberCode(g) is { } code)
+        {
+            flags.Add(code < Id3v1.Length ? $"only a number (old ID3 code for {Id3v1[code]})" : "only a number");
+        }
+
+        if (g.IndexOfAny(JoinSeparators) >= 0)
+        {
+            flags.Add("several genres in one (split on ; or |)");
+        }
+
+        if (g.Length > 40)
+        {
+            flags.Add("very long for a genre");
+        }
+
+        if (g.Length != genre.Length || (g.Length > 0 && (char.IsPunctuation(g[0]) && g[0] != '(' || char.IsPunctuation(g[^1]) && g[^1] != ')')))
+        {
+            flags.Add("stray spaces or punctuation");
+        }
+
+        var twins = allGenres.Where(o => !string.Equals(o, genre, StringComparison.Ordinal) && string.Equals(o, genre, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (twins.Count > 0)
+        {
+            flags.Add("also spelled " + string.Join(", ", twins.Select(t => "\"" + t + "\"")));
+        }
+
+        return flags;
+    }
+
+    /// <summary>The ID3v1 genre list (with Winamp's extensions), by number.</summary>
+    private static readonly string[] Id3v1 =
+    [
+        "Blues", "Classic Rock", "Country", "Dance", "Disco", "Funk", "Grunge", "Hip-Hop", "Jazz", "Metal",
+        "New Age", "Oldies", "Other", "Pop", "R&B", "Rap", "Reggae", "Rock", "Techno", "Industrial",
+        "Alternative", "Ska", "Death Metal", "Pranks", "Soundtrack", "Euro-Techno", "Ambient", "Trip-Hop", "Vocal", "Jazz+Funk",
+        "Fusion", "Trance", "Classical", "Instrumental", "Acid", "House", "Game", "Sound Clip", "Gospel", "Noise",
+        "Alternative Rock", "Bass", "Soul", "Punk", "Space", "Meditative", "Instrumental Pop", "Instrumental Rock", "Ethnic", "Gothic",
+        "Darkwave", "Techno-Industrial", "Electronic", "Pop-Folk", "Eurodance", "Dream", "Southern Rock", "Comedy", "Cult", "Gangsta",
+        "Top 40", "Christian Rap", "Pop/Funk", "Jungle", "Native American", "Cabaret", "New Wave", "Psychedelic", "Rave", "Showtunes",
+        "Trailer", "Lo-Fi", "Tribal", "Acid Punk", "Acid Jazz", "Polka", "Retro", "Musical", "Rock & Roll", "Hard Rock",
+        "Folk", "Folk-Rock", "National Folk", "Swing", "Fast Fusion", "Bebop", "Latin", "Revival", "Celtic", "Bluegrass",
+        "Avantgarde", "Gothic Rock", "Progressive Rock", "Psychedelic Rock", "Symphonic Rock", "Slow Rock", "Big Band", "Chorus", "Easy Listening", "Acoustic",
+        "Humour", "Speech", "Chanson", "Opera", "Chamber Music", "Sonata", "Symphony", "Booty Bass", "Primus", "Porn Groove",
+        "Satire", "Slow Jam", "Club", "Tango", "Samba", "Folklore", "Ballad", "Power Ballad", "Rhythmic Soul", "Freestyle",
+        "Duet", "Punk Rock", "Drum Solo", "A Cappella", "Euro-House", "Dance Hall", "Goa", "Drum & Bass", "Club-House", "Hardcore",
+        "Terror", "Indie", "BritPop", "Negerpunk", "Polsk Punk", "Beat", "Christian Gangsta Rap", "Heavy Metal", "Black Metal", "Crossover",
+        "Contemporary Christian", "Christian Rock", "Merengue", "Salsa", "Thrash Metal", "Anime", "JPop", "Synthpop",
+    ];
+
+    /// <summary>"melodic death metal" → "Melodic Death Metal"; "post-punk" → "Post-Punk".</summary>
+    public static string Capitalise(string genre)
+    {
+        var sb = new StringBuilder(genre.Length);
+        var start = true;
+        foreach (var c in genre)
+        {
+            sb.Append(start && char.IsLetter(c) ? char.ToUpper(c, CultureInfo.InvariantCulture) : c);
+            start = !char.IsLetterOrDigit(c) && c != '\'';
+        }
+
+        return sb.ToString();
+    }
+
+    /// <summary>Every line that is not a rule, a note (#) or blank, with a 1-based line number.</summary>
+    public static List<(int Line, string Message)> Problems(string? text)
+    {
+        var problems = new List<(int, string)>();
+        var renamed = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var lines = Lines(text);
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var line = lines[i].Trim();
+            if (line.Length == 0 || line.StartsWith('#'))
+            {
+                continue;
+            }
+
+            var rule = ParseLine(line, out var error);
+            if (rule is null)
+            {
+                problems.Add((i + 1, error!));
+                continue;
+            }
+
+            if (!rule.Value.Add)
+            {
+                foreach (var from in rule.Value.From)
+                {
+                    if (renamed.TryGetValue(from, out var first))
+                    {
+                        problems.Add((i + 1, $"\"{from}\" is already renamed on line {first}"));
+                    }
+                    else
+                    {
+                        renamed[from] = i + 1;
+                    }
+                }
+            }
+        }
+
+        return problems;
+    }
+
+    private static IEnumerable<(string[] From, string To, bool Add)> Parse(string? text) =>
+        Lines(text).Select(l => l.Trim()).Where(l => l.Length > 0 && !l.StartsWith('#'))
+            .Select(l => ParseLine(l, out _)).Where(r => r is not null).Select(r => r!.Value);
+
+    private static (string[] From, string To, bool Add)? ParseLine(string line, out string? error)
+    {
+        error = null;
+        var at = line.IndexOf("=>", StringComparison.Ordinal);
+        if (at < 0)
+        {
+            error = "No \"=>\": write  old => New  or  words, words => +Genre";
+            return null;
+        }
+
+        var right = line[(at + 2)..].Trim();
+        if (right.Contains("=>", StringComparison.Ordinal))
+        {
+            error = "More than one => on the line";
+            return null;
+        }
+
+        var add = right.StartsWith('+');
+        var to = (add ? right[1..] : right).Trim();
+        var from = line[..at].Split(',').Select(f => f.Trim()).Where(f => f.Length > 0).ToArray();
+        if (from.Length == 0)
+        {
+            error = add ? "No words on the left of =>" : "No genre on the left of =>";
+            return null;
+        }
+
+        if (to.Length == 0)
+        {
+            error = "No genre on the right of =>";
+            return null;
+        }
+
+        if (add && from.Any(f => Words(f).Trim().Length == 0))
+        {
+            error = "A word on the left has no letters";
+            return null;
+        }
+
+        return (from, to, add);
+    }
+
+    /// <summary>" melodic death metal ": lower case, words split on anything but letters and digits.</summary>
+    private static string Words(string text)
+    {
+        var sb = new StringBuilder(" ");
+        foreach (var c in text.ToLowerInvariant())
+        {
+            sb.Append(char.IsLetterOrDigit(c) ? c : ' ');
+        }
+
+        var words = sb.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return " " + string.Join(' ', words) + " ";
+    }
+
+    private static List<string> Lines(string? text) =>
+        string.IsNullOrEmpty(text) ? [] : text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n').ToList();
+}

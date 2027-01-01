@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/Jellyfin.Plugin.TaggerFin/Jellyfin.Plugin.TaggerFin.csproj" />
+  <Project Path="tests/TaggerFin.Tests/TaggerFin.Tests.csproj" />
+</Solution>
