@@ -34,7 +34,8 @@ It starts in preview mode: you see every change before anything happens, and you
 **Write tags (off by default)**
 
 - Copies what Jellyfin has into your music files, so other players see it too.
-- Filter albums by artist, genre, decade or what differs, then preview every change, file by file.
+- Search for an album's metadata and its songs' lyrics without leaving the page.
+- Filter albums by artist, genre, decade or what differs, or by everything except what you untick, then preview every change, file by file.
 - Each file is backed up first and checked afterward, and a batch can be undone.
 - Progress bars show what is running and what is waiting.
 
@@ -85,7 +86,7 @@ You need Jellyfin 12.4, and podman or docker to build the plugin.
 
 1. Under **Unify › Album artists**, press **Preview**. The first time is slow, because MusicBrainz allows one request a second.
    A large library can take hours; later runs only look up new artists.
-2. Untick any rename you don't want, or press **Custom name…** to pick another name.
+2. Press **Ignore** on any rename you don't want, or press **Custom name…** to pick another name.
 3. Press **Apply**.
 4. Do the same under **Unify › Genres**. *All artists* shows everyone, with their suggestions.
 

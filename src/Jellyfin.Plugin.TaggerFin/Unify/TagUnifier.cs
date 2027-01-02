@@ -52,6 +52,7 @@ public sealed class TagUnifier
     private readonly ILogger<TagUnifier> _logger;
     private readonly SemaphoreSlim _running = new(1, 1);
     private readonly object _statusLock = new();
+    private readonly Tagging.TagQueue _queue;
     private RunStatus _status = new();
 
     public TagUnifier(ILibraryManager libraryManager, MusicBrainzClient musicBrainz, Discogs.DiscogsClient discogs, Tagging.FileTagger tagger, ActionLog log, ILogger<TagUnifier> logger)
@@ -62,6 +63,8 @@ public sealed class TagUnifier
         _discogs = discogs;
         _tagger = tagger;
         _logger = logger;
+        // Its own gate: each job takes its turn at _running, so a scan's check can go between two jobs.
+        _queue = new Tagging.TagQueue(new SemaphoreSlim(1, 1), log, logger);
     }
 
     private static string DataFolder => Plugin.Instance!.DataFolderPath;
@@ -74,7 +77,8 @@ public sealed class TagUnifier
 
     internal static string GenreReviewPath => Path.Combine(DataFolder, "review-genres.json");
 
-    public bool IsRunning => _running.CurrentCount == 0;
+    /// <summary>A run is going, or some are waiting in the queue.</summary>
+    public bool IsRunning => _running.CurrentCount == 0 || _queue.IsWorking;
 
     public RunStatus Status
     {
@@ -86,6 +90,7 @@ public sealed class TagUnifier
                 {
                     Running = _status.Running, Scope = _status.Scope, Apply = _status.Apply, Progress = _status.Progress,
                     Started = _status.Started, Finished = _status.Finished, Message = _status.Message,
+                    FromQueue = _status.FromQueue,
                 };
             }
         }
@@ -94,55 +99,58 @@ public sealed class TagUnifier
     /// <summary>The automatic run: after a library scan, or from Scheduled Tasks. Follows the Dry run setting.</summary>
     public async Task RunAsync(IProgress<double> progress, CancellationToken cancellationToken)
     {
-        while (!await RunAsync(RunScope.Automatic, null, null, progress, cancellationToken).ConfigureAwait(false))
+        if (Status is { Running: true, Scope: nameof(RunScope.Automatic) })
         {
-            // A scan's check is short and changes nothing: wait for it rather than skip this run.
-            if (Status is not { Running: true, Scope: nameof(RunScope.Check) })
-            {
-                return;
-            }
-
-            await Task.Delay(TimeSpan.FromSeconds(3), cancellationToken).ConfigureAwait(false);
+            _logger.LogInformation("TaggerFin is already doing an automatic run; skipping this one");
+            return;
         }
+
+        await RunAsync(RunScope.Automatic, null, null, progress, null, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
-    /// Runs one scope. <paramref name="apply"/> true changes the library and false only previews,
-    /// whatever the Dry run setting says; null follows the setting.
-    /// Limited to some rows of a review list when <paramref name="only"/> is given.
-    /// Returns false when another run is already going.
+    /// Puts a preview or an apply at the end of the queue, limited to some rows of a review list when
+    /// <paramref name="only"/> is given. A whole preview or apply that is still waiting is not added twice.
     /// </summary>
-    public async Task<bool> RunAsync(RunScope scope, bool? apply, RunFilter? only, IProgress<double> progress, CancellationToken cancellationToken)
+    public Tagging.TagJob Queue(RunScope scope, bool apply, RunFilter? only = null)
     {
-        if (!TryBegin(scope, apply, out var dryRun))
-        {
-            _logger.LogInformation("TaggerFin is already running; skipping this run");
-            return false;
-        }
-
-        await RunBegunAsync(scope, dryRun, only, progress, cancellationToken).ConfigureAwait(false);
-        return true;
+        var kind = apply ? Tagging.TagQueue.Apply : Tagging.TagQueue.Preview;
+        var title = Title(scope, only);
+        return (only is null ? _queue.Jobs().FirstOrDefault(j => j.State == "Queued" && j.Kind == kind && j.Title == title) : null)
+            ?? _queue.Add(new Tagging.TagJob
+            {
+                Kind = kind,
+                Title = title,
+                Work = job => RunAsync(scope, apply, only, new Progress<double>(p => job.Report(p, string.Empty)), job, apply ? CancellationToken.None : job.Stop.Token)
+                    .GetAwaiter().GetResult(),
+            });
     }
 
-    /// <summary>Claims the one run there can be, and shows it as running. <see cref="RunBegunAsync"/> must follow.</summary>
-    private bool TryBegin(RunScope scope, bool? apply, out bool dryRun)
+    /// <summary>Previews and applies: running, waiting and just finished.</summary>
+    public List<Tagging.TagJob> Jobs() => _queue.Jobs();
+
+    /// <summary>Takes a waiting preview or apply out, or stops a running preview.</summary>
+    public bool Cancel(string id) => _queue.Cancel(id);
+
+    /// <summary>
+    /// Runs one scope, after waiting for any run that is going. <paramref name="apply"/> true changes the
+    /// library and false only previews, whatever the Dry run setting says; null follows the setting.
+    /// A run for a <paramref name="job"/> is logged by the queue.
+    /// </summary>
+    private async Task<string> RunAsync(RunScope scope, bool? apply, RunFilter? only, IProgress<double> progress, Tagging.TagJob? job, CancellationToken cancellationToken)
     {
-        dryRun = scope == RunScope.Check || (apply.HasValue ? !apply.Value : Plugin.Instance!.Configuration.DryRun);
-        if (!_running.Wait(0))
+        if (!_running.Wait(0, cancellationToken))
         {
-            return false;
+            job?.Report(0, "Waiting for another run to finish.");
+            await _running.WaitAsync(cancellationToken).ConfigureAwait(false);
         }
 
+        var dryRun = scope == RunScope.Check || (apply.HasValue ? !apply.Value : Plugin.Instance!.Configuration.DryRun);
         lock (_statusLock)
         {
-            _status = new RunStatus { Running = true, Scope = scope.ToString(), Apply = !dryRun, Started = DateTime.Now };
+            _status = new RunStatus { Running = true, Scope = scope.ToString(), Apply = !dryRun, Started = DateTime.Now, FromQueue = job is not null };
         }
 
-        return true;
-    }
-
-    private async Task RunBegunAsync(RunScope scope, bool dryRun, RunFilter? only, IProgress<double> progress, CancellationToken cancellationToken)
-    {
         var tracked = new Progress<double>(p =>
         {
             lock (_statusLock)
@@ -158,6 +166,7 @@ public sealed class TagUnifier
         try
         {
             message = await RunCoreAsync(scope, dryRun, only, tracked, cancellationToken).ConfigureAwait(false);
+            return message;
         }
         catch (OperationCanceledException)
         {
@@ -178,20 +187,16 @@ public sealed class TagUnifier
             {
                 _status.Running = false;
                 _status.Finished = DateTime.Now;
-                if (scope != RunScope.Check)
+                _status.Message = message;
+                _status.Progress = 100;
+                if (scope != RunScope.Check && job is null)
                 {
-                    // A scan logs itself, files and all.
+                    // A scan and a queued job are logged by their queue.
                     Log(dryRun ? "Preview" : "Apply", Title(scope, only), message, _status.Started ?? DateTime.Now, state);
                 }
             }
 
             _running.Release();
-        }
-
-        lock (_statusLock)
-        {
-            _status.Message = message;
-            _status.Progress = 100;
         }
     }
 
@@ -202,11 +207,7 @@ public sealed class TagUnifier
     public async Task<string> CheckAsync(IReadOnlySet<Guid>? albums, Action<double> progress, CancellationToken cancellationToken)
     {
         var only = albums is null ? null : new RunFilter(null, null, null, Albums: albums);
-        while (!await RunAsync(RunScope.Check, false, only, new Progress<double>(progress), cancellationToken).ConfigureAwait(false))
-        {
-            await Task.Delay(TimeSpan.FromSeconds(3), cancellationToken).ConfigureAwait(false);
-        }
-
+        await RunAsync(RunScope.Check, false, only, new Progress<double>(progress), null, cancellationToken).ConfigureAwait(false);
         return UnifyNeeds.Load().Describe(albums);
     }
 
@@ -219,37 +220,18 @@ public sealed class TagUnifier
             RunScope.NfoFiles => "album.nfo files",
             _ => "Automatic run",
         };
-        return only?.Artists is { Count: > 0 } artists ? $"{what}: {Tagging.FileTagger.Shorten([.. artists])}" : what;
+        return only switch
+        {
+            { From: { } from } => $"{what}: {from} → {only.To}",
+            { Froms: { Count: > 0 } froms } => $"{what}: {Tagging.FileTagger.Shorten([.. froms])} → {only.To}",
+            { Artist: { } artist } => $"{what}: {artist}",
+            { Artists: { Count: > 0 } artists } => $"{what}: {Tagging.FileTagger.Shorten([.. artists])}",
+            _ => what,
+        };
     }
 
     private void Log(string kind, string title, string message, DateTime started, string state = "Done") =>
         _log.Add(new LogEntry { Started = started, Finished = DateTime.Now, Kind = kind, Title = title, State = state, Message = message });
-
-    /// <summary>A started run whose result nobody awaits (the settings page polls <see cref="Status"/>).</summary>
-    public bool StartInBackground(RunScope scope, bool apply, RunFilter? only = null)
-    {
-        if (!TryBegin(scope, apply, out var dryRun))
-        {
-            return false;
-        }
-
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                await RunBegunAsync(scope, dryRun, only, new Progress<double>(), CancellationToken.None).ConfigureAwait(false);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "TaggerFin background run failed");
-                lock (_statusLock)
-                {
-                    _status.Message = "Failed: " + ex.Message;
-                }
-            }
-        });
-        return true;
-    }
 
     private async Task<string> RunCoreAsync(RunScope scope, bool dryRun, RunFilter? only, IProgress<double> progress, CancellationToken cancellationToken)
     {
@@ -630,7 +612,7 @@ public sealed class TagUnifier
         Directory.CreateDirectory(JournalFolder);
         string JournalName(string kind, string what) => Path.Combine(
             JournalFolder,
-            string.Format(CultureInfo.InvariantCulture, "{0}-{1:yyyyMMdd-HHmmss}-{2}.json", kind, started, what));
+            string.Format(CultureInfo.InvariantCulture, "{0}-{1:yyyyMMdd-HHmmssfff}-{2}.json", kind, started, what));
         var journalPath = JournalName(dryRun ? "dryrun" : "run", scope.ToString().ToLowerInvariant());
         // A real run's journal holds what it changed; a dry run's, what it would have.
         if (scope != RunScope.Check)
@@ -1133,7 +1115,7 @@ public sealed class TagUnifier
             .ToList();
         progress.Report(10);
 
-        var name = string.Format(CultureInfo.InvariantCulture, "run-{0:yyyyMMdd-HHmmss}-nfofiles.json", started);
+        var name = string.Format(CultureInfo.InvariantCulture, "run-{0:yyyyMMdd-HHmmssfff}-nfofiles.json", started);
         var result = await WriteNfoAsync(albums, BackupName(name), preview, cancellationToken).ConfigureAwait(false);
         if (!preview)
         {
@@ -1287,7 +1269,7 @@ public sealed class TagUnifier
             sb.AppendLine(CultureInfo.InvariantCulture, $"New albums since the last scan: {n.Albums}; applied {n.Changes} changes to them and their songs.");
         }
 
-        sb.AppendLine(CultureInfo.InvariantCulture, $"Skipped: {skippedRenames.Count} renames you unticked, {unknownsSkipped} changes involving unknown/placeholder names.");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"Skipped: {skippedRenames.Count} renames you ignored, {unknownsSkipped} changes involving unknown/placeholder names.");
         sb.AppendLine(CultureInfo.InvariantCulture, $"Songs whose album artist differed from their album's, set to the album's: {songsAligned}.");
         sb.AppendLine(CultureInfo.InvariantCulture, $"Per-item list: {journalPath}");
         sb.AppendLine();

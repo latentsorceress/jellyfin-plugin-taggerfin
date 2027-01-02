@@ -3,12 +3,12 @@ using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.TaggerFin.Tagging;
 
-/// <summary>One thing Write tags is doing, will do, or did since Jellyfin started.</summary>
+/// <summary>One thing TaggerFin is doing, will do, or did since Jellyfin started.</summary>
 public sealed class TagJob
 {
     public string Id { get; } = Guid.NewGuid().ToString("N");
 
-    /// <summary>"Scan", "Write" or "Undo".</summary>
+    /// <summary>"Scan", "Write", "Undo", "Preview" or "Apply".</summary>
     public string Kind { get; init; } = string.Empty;
 
     public string Title { get; init; } = string.Empty;
@@ -26,8 +26,8 @@ public sealed class TagJob
 
     public DateTime? Finished { get; internal set; }
 
-    /// <summary>A queued job can be taken out, and a scan can be stopped. A write is never cut short.</summary>
-    public bool CanCancel => State == "Queued" || (Kind == TagQueue.Scan && State == "Running");
+    /// <summary>A queued job can be taken out, and a scan or preview can be stopped. A write, undo or apply is never cut short.</summary>
+    public bool CanCancel => State == "Queued" || (Kind is TagQueue.Scan or TagQueue.Preview && State == "Running");
 
     internal Func<TagJob, string> Work { get; init; } = _ => string.Empty;
 
@@ -52,12 +52,14 @@ public sealed class TagJob
     }
 }
 
-/// <summary>Does jobs one at a time, in the order they came. Scans have one queue, writes and undos another.</summary>
+/// <summary>Does jobs one at a time, in the order they came. Scans have one queue, writes and undos another, previews and applies a third.</summary>
 public sealed class TagQueue
 {
     public const string Scan = "Scan";
     public const string Write = "Write";
     public const string Undo = "Undo";
+    public const string Preview = "Preview";
+    public const string Apply = "Apply";
 
     private const int FinishedKept = 5;
 
@@ -68,7 +70,7 @@ public sealed class TagQueue
     private readonly ILogger _logger;
     private bool _working;
 
-    /// <param name="gate">Held while there is work, so nothing else touches the files meanwhile.</param>
+    /// <param name="gate">Held while there is work, so nothing else gets in between the jobs.</param>
     /// <param name="log">Gets every job that ended.</param>
     /// <param name="logger">Gets failures.</param>
     public TagQueue(SemaphoreSlim gate, ActionLog log, ILogger logger)
@@ -116,7 +118,7 @@ public sealed class TagQueue
         return job;
     }
 
-    /// <summary>Takes a waiting job out, or stops a scan. False if the job is gone or can't be stopped.</summary>
+    /// <summary>Takes a waiting job out, or stops a scan or preview. False if the job is gone or can't be stopped.</summary>
     public bool Cancel(string id)
     {
         lock (_lock)
@@ -186,7 +188,7 @@ public sealed class TagQueue
         {
             lock (_lock)
             {
-                End(job, "Cancelled", "Stopped. What was read so far is kept.");
+                End(job, "Cancelled", job.Kind == Scan ? "Stopped. What was read so far is kept." : "Stopped. Nothing was changed.");
             }
 
             job.Completion.TrySetCanceled();

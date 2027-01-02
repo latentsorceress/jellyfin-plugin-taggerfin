@@ -622,7 +622,7 @@ public sealed class FileTagger
         var started = DateTime.Now;
         var batch = new TagBatch
         {
-            Id = string.Format(CultureInfo.InvariantCulture, "{0:yyyyMMdd-HHmmss}-{1}", started, process.ToLowerInvariant()),
+            Id = string.Format(CultureInfo.InvariantCulture, "{0:yyyyMMdd-HHmmssfff}-{1}", started, process.ToLowerInvariant()),
             Created = started,
             Process = process,
             Fields = fields,

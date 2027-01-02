@@ -21,7 +21,6 @@
                 #TaggerFinConfigPage table.au-list { width:100%; border-collapse:collapse; }
                 #TaggerFinConfigPage table.au-list th, #TaggerFinConfigPage table.au-list td { text-align:left; padding:.45em .6em; border-bottom:1px solid rgba(255,255,255,.08); vertical-align:top; }
                 #TaggerFinConfigPage table.au-list th { opacity:.7; font-weight:normal; }
-                #TaggerFinConfigPage tr.au-skipped td:not(.au-skipcell):not(.au-actions) { opacity:.4; text-decoration:line-through; }
                 #TaggerFinConfigPage td.au-num { text-align:right; white-space:nowrap; }
                 #TaggerFinConfigPage .au-pager { display:flex; gap:.6em; align-items:center; justify-content:center; margin:1em 0; }
                 #TaggerFinConfigPage .au-muted { opacity:.65; font-size:.9em; }
@@ -34,6 +33,8 @@
                 #TaggerFinConfigPage .au-barline { height:.45em; margin:.4em 0; border-radius:1em; background:rgba(255,255,255,.15); overflow:hidden; }
                 #TaggerFinConfigPage .au-barline > div { height:100%; border-radius:1em; background:#00a4dc; transition:width .4s; }
                 #TaggerFinConfigPage .au-job { padding:.7em .9em; margin-bottom:.5em; border-radius:.3em; background:rgba(255,255,255,.06); }
+                #TaggerFinConfigPage .au-more { margin-bottom:.5em; }
+                #TaggerFinConfigPage .au-more > summary { padding:.4em .9em; cursor:pointer; }
                 #TaggerFinConfigPage .au-jobhead { display:flex; flex-wrap:wrap; align-items:baseline; gap:.6em; }
                 #TaggerFinConfigPage .au-jobtitle { flex:1 1 14em; min-width:0; overflow-wrap:anywhere; }
                 #TaggerFinConfigPage .au-jobstate { white-space:nowrap; font-size:.9em; }
@@ -42,9 +43,11 @@
                 #TaggerFinConfigPage .au-bar input[type=text], #TaggerFinConfigPage .au-field input { padding:.45em .6em; background:rgba(255,255,255,.08); color:inherit; border:1px solid rgba(255,255,255,.2); border-radius:.25em; }
                 #TaggerFinConfigPage .au-field { display:block; }
                 #TaggerFinConfigPage .au-field input { width:100%; box-sizing:border-box; margin-top:.3em; }
+                #TaggerFinConfigPage .au-field input[type=checkbox] { width:auto; margin:0 .3em 0 0; }
                 #TaggerFinConfigPage .au-link { background:none; border:0; color:#00a4dc; cursor:pointer; padding:0 .4em; font:inherit; }
                 #TaggerFinConfigPage .au-btn { display:inline-block; margin:.1em .2em; padding:.3em .8em; font:inherit; font-size:.9em; color:#fff; white-space:nowrap; cursor:pointer;
                     background:rgba(0,164,220,.18); border:1px solid rgba(0,164,220,.6); border-radius:.3em; transition:background .15s; }
+                #TaggerFinConfigPage .au-btn[hidden] { display:none; }
                 #TaggerFinConfigPage .au-btn:hover { background:rgba(0,164,220,.4); }
                 #TaggerFinConfigPage .au-btn.au-danger { background:rgba(220,60,60,.12); border-color:rgba(220,60,60,.6); }
                 #TaggerFinConfigPage .au-btn.au-danger:hover { background:rgba(220,60,60,.35); }
@@ -116,6 +119,14 @@
                 #TaggerFinConfigPage .au-filtergrid { display:grid; grid-template-columns:repeat(auto-fit,minmax(13em,1fr)); gap:.8em 1.2em; }
                 #TaggerFinConfigPage .au-filtergrid h4 { margin:0 0 .3em; }
                 #TaggerFinConfigPage .au-filtergrid input[type=search] { width:100%; box-sizing:border-box; padding:.4em .6em; background:rgba(255,255,255,.08); color:inherit; border:1px solid rgba(255,255,255,.2); border-radius:.25em; }
+                #TaggerFinConfigPage .au-filterpick { display:flex; gap:.9em; margin:.3em 0; }
+                #TaggerFinConfigPage .au-filterpick button { padding:.2em 0; background:none; border:0; color:#4cc2ec; font:inherit; font-size:.9em; cursor:pointer; }
+                #TaggerFinConfigPage .au-found { display:flex; gap:.8em; align-items:flex-start; padding:.6em 0; border-bottom:1px solid rgba(255,255,255,.1); }
+                #TaggerFinConfigPage .au-found img { width:4em; height:4em; object-fit:cover; border-radius:.2em; background:rgba(255,255,255,.08); flex:none; }
+                #TaggerFinConfigPage .au-found > div { flex:1; min-width:0; overflow-wrap:anywhere; }
+                #TaggerFinConfigPage .au-found .au-btn { flex:none; }
+                #TaggerFinConfigPage .au-lyrics { max-height:16em; overflow:auto; margin:.4em 0; white-space:pre-wrap; }
+                #TaggerFinConfigPage .au-findgrid { display:grid; grid-template-columns:repeat(auto-fit,minmax(13em,1fr)); gap:.6em 1em; margin-bottom:.8em; }
                 #TaggerFinConfigPage .au-filteropts { max-height:13em; overflow:auto; }
                 #TaggerFinConfigPage .au-filteropts label { display:flex; gap:.6em; align-items:center; padding:.3em 0; cursor:pointer; }
                 #TaggerFinConfigPage .au-filteropts .au-count { margin-left:auto; opacity:.6; font-size:.9em; }
@@ -140,6 +151,7 @@
                 <button type="button" class="au-pill" data-tab="albumartists">Album artists</button>
                 <button type="button" class="au-pill" data-tab="genres">Genres</button>
                 <button type="button" class="au-pill" data-tab="lookalikes">Look-alikes</button>
+                <button type="button" class="au-pill" data-tab="ignored">Ignored</button>
             </div>
 
             <div class="au-panel" data-panel="log" style="display:none">
@@ -149,23 +161,21 @@
             </div>
 
             <div class="au-panel" data-panel="albumartists" style="display:none">
-                <p class="au-muted">Untick a rename to keep the old spelling; that is saved straight away and every later run respects it.
+                <p class="au-muted"><b>Ignore</b> a rename to keep the old spelling: it moves to <b>Ignored</b> and every later run leaves it alone.
                     <b>Preview</b> refreshes this list without changing anything. <b>Apply</b> renames album artists in Jellyfin.</p>
                 <div class="au-bar">
                     <button is="emby-button" type="button" class="raised emby-button au-run" data-scope="AlbumArtists" data-apply="false"><span>Preview</span></button>
                     <button is="emby-button" type="button" class="raised button-submit emby-button au-run" data-scope="AlbumArtists" data-apply="true"><span>Apply</span></button>
                     <button is="emby-button" type="button" class="raised emby-button au-run" data-scope="NfoFiles" data-apply="true" title="Put the album artists Jellyfin has now into every album.nfo, including changes applied before"><span>Write NFO files</span></button>
                     <input type="search" class="au-search" placeholder="Search names" />
-                    <select class="au-show"><option value="all">All</option><option value="active">Ticked (will apply)</option><option value="skipped">Unticked (skipped)</option></select>
                     <select class="au-size"><option>10</option><option selected>20</option><option>50</option><option>100</option></select>
                     <span class="au-muted">per page</span>
                     <span style="margin-left:auto"></span>
-                    <button is="emby-button" type="button" class="raised emby-button au-bulk" data-skip="false"><span>Select all</span></button>
-                    <button is="emby-button" type="button" class="raised emby-button au-bulk" data-skip="true"><span>Deselect all</span></button>
+                    <button is="emby-button" type="button" class="raised emby-button au-bulk" title="Ignore every row in this list, on every page"><span>Ignore all</span></button>
                 </div>
                 <div class="au-summary au-muted"></div>
                 <div class="au-scroll"><table class="au-list au-wide">
-                    <thead><tr><th><input type="checkbox" class="au-skip au-pagebox" title="Tick or untick every row on this page" checked /> Apply</th><th>Old spelling</th><th>Becomes</th><th>How it matched</th><th class="au-num">Credits</th><th></th></tr></thead>
+                    <thead><tr><th>Old spelling</th><th>Becomes</th><th>How it matched</th><th class="au-num">Credits</th><th></th></tr></thead>
                     <tbody></tbody>
                 </table></div>
                 <div class="au-pager"></div>
@@ -195,17 +205,34 @@
                 <div id="AuLookList"></div>
             </div>
 
+            <div class="au-panel" data-panel="ignored" style="display:none">
+                <p class="au-muted">Changes you chose not to make. Every run leaves them alone, and they don't count as needing unify.
+                    <b>Restore</b> one to put it back in its list. If the last scan didn't look at it, it shows after the next one.</p>
+                <div class="au-bar">
+                    <input type="search" class="au-search" placeholder="Search names" />
+                    <select class="au-size"><option>10</option><option selected>20</option><option>50</option><option>100</option></select>
+                    <span class="au-muted">per page</span>
+                    <span style="margin-left:auto"></span>
+                    <button is="emby-button" type="button" class="raised emby-button" id="AuRestoreAll"><span>Restore all</span></button>
+                </div>
+                <div class="au-summary au-muted"></div>
+                <div class="au-scroll"><table class="au-list">
+                    <thead><tr><th>Album artist</th><th>Ignored change</th><th></th></tr></thead>
+                    <tbody></tbody>
+                </table></div>
+                <div class="au-pager"></div>
+            </div>
+
             <div class="au-panel" data-panel="genres" style="display:none">
                 <div class="au-subtabs">
                     <button type="button" data-show="notdone" class="active">Not done</button>
                     <button type="button" data-show="pending">Chosen, not applied</button>
                     <button type="button" data-show="applied">Applied</button>
                     <button type="button" data-show="all">All artists</button>
-                    <button type="button" data-show="skipped">Unticked</button>
                 </div>
                 <p class="au-muted au-subhelp"></p>
-                <p class="au-muted">Press <b>Choose genres…</b> to pick an artist's genres, or <b>Use these</b> to take MusicBrainz's top two. Untick
-                    <b>Apply</b> to leave an artist alone. <b>Preview</b> refreshes this list without changing anything; <b>Apply</b> sets the genres
+                <p class="au-muted">Press <b>Choose genres…</b> to pick an artist's genres, or <b>Use these</b> to take MusicBrainz's top two. <b>Ignore</b>
+                    an artist to leave their genres alone. <b>Preview</b> refreshes this list without changing anything; <b>Apply</b> sets the genres
                     in Jellyfin. Your choices also reach albums you add later.</p>
                 <div class="au-bar">
                     <button is="emby-button" type="button" class="raised emby-button au-run" data-scope="Genres" data-apply="false"><span>Preview</span></button>
@@ -216,17 +243,15 @@
                         <option value="pending">Chosen, not applied</option>
                         <option value="applied">Applied</option>
                         <option value="all">All artists</option>
-                        <option value="skipped">Unticked (skipped)</option>
                     </select>
                     <select class="au-size"><option>10</option><option selected>20</option><option>50</option><option>100</option></select>
                     <span class="au-muted">per page</span>
                     <span style="margin-left:auto"></span>
-                    <button is="emby-button" type="button" class="raised emby-button au-bulk" data-skip="false"><span>Select all</span></button>
-                    <button is="emby-button" type="button" class="raised emby-button au-bulk" data-skip="true"><span>Deselect all</span></button>
+                    <button is="emby-button" type="button" class="raised emby-button au-bulk" title="Ignore every row in this list, on every page"><span>Ignore all</span></button>
                 </div>
                 <div class="au-summary au-muted"></div>
                 <div class="au-scroll"><table class="au-list au-wide">
-                    <thead><tr><th><input type="checkbox" class="au-skip au-pagebox" title="Tick or untick every row on this page" checked /> Apply</th><th>Album artist</th><th>Genres to set</th><th>Genres on their albums now</th><th class="au-num">Albums changing</th><th class="au-num">Songs</th><th></th></tr></thead>
+                    <thead><tr><th>Album artist</th><th>Genres to set</th><th>Genres on their albums now</th><th class="au-num">Albums changing</th><th class="au-num">Songs</th><th></th></tr></thead>
                     <tbody></tbody>
                 </table></div>
                 <div class="au-pager"></div>
@@ -300,9 +325,9 @@ grunge, alternative =&gt; +Rock</pre>
                     <p class="au-muted">Renames run first, then <i>Capitalise lower-case genres</i> (Settings), then additions. A word
                         on the left of a <b>+</b> rule matches whole words, so <code>death</code> catches <i>Melodic Death Metal</i>
                         but not <i>Deathcore</i>; write <code>deathcore</code> too if you want it. <b>Save</b> lists what the mapping
-                        changes under <b>Unify › Genres</b>, ticked; press <b>Apply</b> there, or untick what you don't want.
+                        changes under <b>Unify › Genres</b>, where you press <b>Apply</b>, or <b>Ignore</b> what you don't want.
                         Genres you pick yourself with <b>Choose genres…</b> are final: ticking a genre there adds what these
-                        rules give it, and you can untick that.</p>
+                        rules give it, and you can ignore that.</p>
                     <div class="au-mapgrid">
                         <div>
                             <div class="au-editorbar">
@@ -391,11 +416,11 @@ grunge, alternative =&gt; +Rock</pre>
                     </div>
                     <div id="AuTagFilterMenu" class="au-filtermenu" hidden>
                         <div class="au-filtergrid">
-                            <div data-group="Artists"><h4>Album artist</h4><input type="search" placeholder="Find an artist" /><div class="au-filteropts"></div></div>
-                            <div data-group="Genres"><h4>Genre</h4><input type="search" placeholder="Find a genre" /><div class="au-filteropts"></div></div>
-                            <div data-group="Decades"><h4>Decade</h4><div class="au-filteropts"></div></div>
-                            <div data-group="Fields"><h4>Files differ in</h4><div class="au-filteropts"></div></div>
-                            <div data-group="Nfo"><h4>album.nfo</h4><div class="au-filteropts"></div></div>
+                            <div data-group="Artists"><h4>Album artist</h4><input type="search" placeholder="Find an artist" /><div class="au-filterpick"><button type="button" data-pick="all">Select all</button><button type="button" data-pick="none">None</button><button type="button" data-pick="invert">Invert</button></div><div class="au-filteropts"></div></div>
+                            <div data-group="Genres"><h4>Genre</h4><input type="search" placeholder="Find a genre" /><div class="au-filterpick"><button type="button" data-pick="all">Select all</button><button type="button" data-pick="none">None</button><button type="button" data-pick="invert">Invert</button></div><div class="au-filteropts"></div></div>
+                            <div data-group="Decades"><h4>Decade</h4><div class="au-filterpick"><button type="button" data-pick="all">Select all</button><button type="button" data-pick="none">None</button><button type="button" data-pick="invert">Invert</button></div><div class="au-filteropts"></div></div>
+                            <div data-group="Fields"><h4>Files differ in</h4><div class="au-filterpick"><button type="button" data-pick="all">Select all</button><button type="button" data-pick="none">None</button><button type="button" data-pick="invert">Invert</button></div><div class="au-filteropts"></div></div>
+                            <div data-group="Nfo"><h4>album.nfo</h4><div class="au-filterpick"><button type="button" data-pick="all">Select all</button><button type="button" data-pick="none">None</button><button type="button" data-pick="invert">Invert</button></div><div class="au-filteropts"></div></div>
                         </div>
                         <div class="au-filterfoot">
                             <button type="button" class="au-btn" id="AuTagFilterClear">Clear filters</button>
@@ -458,7 +483,7 @@ grunge, alternative =&gt; +Rock</pre>
                         <input id="ApplyToNewAlbums" type="checkbox" is="emby-checkbox" />
                         <span>Apply to new albums automatically</span>
                     </label>
-                    <div class="fieldDescription checkboxFieldDescription">After each library scan, albums added since the last scan get your rules, unticked skips and genre choices straight away, even while Dry run is on. Existing albums still only change when you press Apply.</div>
+                    <div class="fieldDescription checkboxFieldDescription">After each library scan, albums added since the last scan get your rules and genre choices, minus what you ignored, straight away, even while Dry run is on. Existing albums still only change when you press Apply.</div>
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label class="emby-checkbox-label">
@@ -637,6 +662,35 @@ hed pe =&gt; (hed) p.e.</pre>
                     <button is="emby-button" type="button" id="AuGenreSave" class="raised button-submit emby-button"><span>Save</span></button>
                 </div>
             </dialog>
+            <dialog id="AuFindDialog" style="max-width:48em;width:94%;max-height:88vh;overflow:auto;padding:1.2em 1.5em;border:0;border-radius:.4em;background:#202020;color:#eee;box-shadow:0 0 2em rgba(0,0,0,.6)">
+                <h3 style="margin-top:0" id="AuFindTitle"></h3>
+                <div class="au-subtabs">
+                    <button type="button" data-find-tab="metadata" class="active">Metadata</button>
+                    <button type="button" data-find-tab="lyrics">Lyrics</button>
+                </div>
+                <div id="AuFindMetadata">
+                    <p class="au-muted">Searches the metadata providers Jellyfin uses for this library. <b>Use this</b> replaces the album's details in Jellyfin; your
+                        files don't change until you write tags.</p>
+                    <div class="au-findgrid">
+                        <label class="au-field">Album<input type="text" id="AuFindName" /></label>
+                        <label class="au-field">Album artist<input type="text" id="AuFindArtist" /></label>
+                        <label class="au-field">Year<input type="number" id="AuFindYear" min="1000" max="9999" /></label>
+                        <label class="au-field">MusicBrainz release ID (optional)<input type="text" id="AuFindMbid" /></label>
+                    </div>
+                    <div class="au-bar">
+                        <button is="emby-button" type="button" id="AuFindSearch" class="raised button-submit emby-button"><span>Search</span></button>
+                        <label><input type="checkbox" id="AuFindImages" checked /> Replace existing images</label>
+                    </div>
+                    <div id="AuFindResults" role="status"></div>
+                </div>
+                <div id="AuFindLyrics" hidden>
+                    <p class="au-muted">Searches the lyrics providers Jellyfin has. <b>Use this</b> saves the lyrics for that song in Jellyfin, the same way its own lyrics search does.</p>
+                    <div id="AuFindSongs"></div>
+                </div>
+                <div style="display:flex;justify-content:flex-end;margin-top:1em">
+                    <button is="emby-button" type="button" id="AuFindClose" class="raised emby-button"><span>Close</span></button>
+                </div>
+            </dialog>
             <dialog id="AuRuleDialog" style="max-width:34em;width:90%;padding:1.5em 2em;border:0;border-radius:.4em;background:#202020;color:#eee;box-shadow:0 0 2em rgba(0,0,0,.6)">
                 <h3 style="margin-top:0" id="AuRuleTitle">Custom name</h3>
                 <p class="au-muted" id="AuRuleHint"></p>
@@ -696,6 +750,7 @@ hed pe =&gt; (hed) p.e.</pre>
             var state = {
                 albumartists: { page: 1, endpoint: 'TaggerFin/Review/AlbumArtists' },
                 genres: { page: 1, endpoint: 'TaggerFin/Review/Genres' },
+                ignored: { page: 1, endpoint: 'TaggerFin/Ignored' },
                 rules: { page: 1, endpoint: 'TaggerFin/Rules' }
             };
             var current = 'unify';
@@ -709,7 +764,7 @@ hed pe =&gt; (hed) p.e.</pre>
 
             function panel(name) { return page.querySelector('.au-panel[data-panel="' + name + '"]'); }
 
-            var unifyParts = ['unify', 'albumartists', 'genres', 'lookalikes'];
+            var unifyParts = ['unify', 'albumartists', 'genres', 'lookalikes', 'ignored'];
 
             function showTab(name) {
                 current = name;
@@ -752,16 +807,17 @@ hed pe =&gt; (hed) p.e.</pre>
                     var when = r.Generated ? new Date(r.Generated).toLocaleString() : null;
                     p.querySelector('.au-summary').textContent = name === 'rules'
                         ? r.Total + (r.Total === 1 ? ' rule.' : ' rules.')
+                        : name === 'ignored'
+                        ? r.Total + ' ignored.'
                         : when
-                            ? r.Total + ' rows' + (r.TotalSkipped ? ', ' + r.TotalSkipped + ' skipped in all' : '') +
-                              '. From the ' + (r.Applied ? 'applied run' : 'preview') + ' of ' + when + '.'
+                            ? r.Total + (r.Total === 1 ? ' row' : ' rows') + '. From the ' + (r.Applied ? 'applied run' : 'preview') + ' of ' + when + '.'
                             : 'No list yet: press Preview.';
                     var tbody = p.querySelector('tbody');
-                    var rowOf = name === 'genres' ? genreRow : name === 'rules' ? ruleRow : artistRow;
+                    var rowOf = name === 'genres' ? genreRow : name === 'rules' ? ruleRow : name === 'ignored' ? ignoredRow : artistRow;
                     st.items = r.Items;
                     st.total = r.Total;
                     tbody.innerHTML = r.Items.map(function (it, n) { return rowOf(it, n); }).join('') ||
-                        '<tr><td colspan="7" class="au-muted">' + (name === 'rules' ? 'No rules yet.' : 'Nothing to show.') + '</td></tr>';
+                        '<tr><td colspan="7" class="au-muted">' + (name === 'rules' ? 'No rules yet.' : name === 'ignored' ? 'Nothing is ignored.' : 'Nothing to show.') + '</td></tr>';
                     tbody.querySelectorAll('.au-custom').forEach(function (b) {
                         b.addEventListener('click', function () {
                             openRule({ variant: b.getAttribute('data-from'), canonical: b.getAttribute('data-to'),
@@ -790,24 +846,30 @@ hed pe =&gt; (hed) p.e.</pre>
                     tbody.querySelectorAll('.au-choose').forEach(function (b) {
                         b.addEventListener('click', function () { openGenres(st.items[parseInt(b.getAttribute('data-index'), 10)]); });
                     });
-                    tbody.querySelectorAll('input.au-skip').forEach(function (box) {
-                        box.addEventListener('change', function () { toggleSkip(name, box); syncPageBox(p); });
+                    tbody.querySelectorAll('.au-ignore').forEach(function (b) {
+                        b.addEventListener('click', function () { setIgnored(name, st.items[parseInt(b.getAttribute('data-index'), 10)], b); });
                     });
-                    syncPageBox(p);
+                    markWaitingRows();
                     pager(p, r, name);
                 });
             }
 
-            function artistRow(i) {
-                return '<tr class="' + (i.Skipped ? 'au-skipped' : '') + '">' +
-                    '<td class="au-skipcell"><input type="checkbox" class="au-skip"' + (i.Skipped ? '' : ' checked') +
-                    ' data-from="' + esc(i.From) + '" data-to="' + esc(i.To) + '" title="Untick to keep the old spelling" /></td>' +
-                    '<td>' + esc(i.From) + '</td><td>' + esc(i.To) + '</td><td class="au-muted">' + esc(i.Source) + '</td>' +
+            function artistRow(i, n) {
+                return '<tr><td>' + esc(i.From) + '</td><td>' + esc(i.To) + '</td><td class="au-muted">' + esc(i.Source) + '</td>' +
                     '<td class="au-num">' + i.Credits + '</td>' +
                     '<td class="au-actions"><button type="button" class="au-btn au-one" data-from="' + esc(i.From) + '" data-to="' + esc(i.To) +
                     '" title="Rename just this one in Jellyfin now (and its album.nfo files)">Apply</button>' +
                     '<button type="button" class="au-btn au-custom" data-from="' + esc(i.From) + '" data-to="' + esc(i.To) +
-                    '">Custom name…</button></td></tr>';
+                    '">Custom name…</button>' + ignoreButton(n, 'Keep the old spelling and move this to Ignored') + '</td></tr>';
+            }
+
+            function ignoreButton(n, title) {
+                return '<button type="button" class="au-btn au-ignore" data-index="' + n + '" title="' + title + '">Ignore</button>';
+            }
+
+            function ignoredRow(i, n) {
+                return '<tr><td>' + esc(i.Name) + '</td><td>' + (i.Kind === 'Genre' ? 'Genres' : 'Rename to ' + esc(i.To)) + '</td>' +
+                    '<td class="au-actions"><button type="button" class="au-btn au-ignore" data-index="' + n + '">Restore</button></td></tr>';
             }
 
             function ruleRow(r) {
@@ -840,15 +902,13 @@ hed pe =&gt; (hed) p.e.</pre>
                     to += '<div class="au-top"><span class="au-muted">MusicBrainz suggests</span><br>' + chips(top) +
                         '<button type="button" class="au-btn au-usetop" data-index="' + n + '" title="Choose these genres for this artist">Use these</button></div>';
                 }
-                return '<tr class="' + (i.Skipped ? 'au-skipped' : '') + '">' +
-                    '<td class="au-skipcell"><input type="checkbox" class="au-skip"' + (i.Skipped ? '' : ' checked') +
-                    ' data-artist="' + esc(i.Artist) + '" title="Untick to leave this artist\'s genres alone" /></td>' +
-                    '<td>' + esc(i.Artist) + '</td><td>' + to + '</td><td>' + (now || '<span class="au-muted">none</span>') + '</td>' +
+                return '<tr><td>' + esc(i.Artist) + '</td><td>' + to + '</td><td>' + (now || '<span class="au-muted">none</span>') + '</td>' +
                     '<td class="au-num">' + i.Albums + ' <span class="au-muted">of ' + i.TotalAlbums + '</span></td>' +
                     '<td class="au-num">' + i.Songs + '</td>' +
                     '<td class="au-actions"><button type="button" class="au-btn au-one" data-artist="' + esc(i.Artist) +
                     '" title="Set just this artist\'s genres in Jellyfin now (and their album.nfo files)">Apply</button>' +
-                    '<button type="button" class="au-btn au-choose" data-index="' + n + '">Choose genres…</button></td></tr>';
+                    '<button type="button" class="au-btn au-choose" data-index="' + n + '">Choose genres…</button>' +
+                    ignoreButton(n, 'Leave this artist\'s genres alone and move them to Ignored') + '</td></tr>';
             }
 
             function pager(p, r, name) {
@@ -875,58 +935,66 @@ hed pe =&gt; (hed) p.e.</pre>
                     ? 'Set the genres of every album and song by ' + artist + ' now?'
                     : 'Rename album artist "' + body.From + '" to "' + body.To + '" now?';
                 if (!window.confirm(what + ' Their album.nfo files are updated too. "Undo last TaggerFin run" takes it back.')) { return; }
-                postJson('TaggerFin/Run', body).then(poll, function () {
-                    Dashboard.alert('A run is already going. Wait for it to finish.');
+                queueRun(body, artist || body.From + '\n' + body.To);
+            }
+
+            // Queues a preview or apply. Its row, if it is for one, says so until it is done.
+            var waitingRows = {};
+
+            function queueRun(body, row) {
+                return postJsonFor('TaggerFin/Run', body).then(function (job) {
+                    if (row) { waitingRows[job.Id] = row; }
+                    return pollJobs();
+                }, function () { Dashboard.alert('Could not start that.'); });
+            }
+
+            function markWaitingRows() {
+                var rows = Object.keys(waitingRows).map(function (id) { return waitingRows[id]; });
+                page.querySelectorAll('.au-one').forEach(function (b) {
+                    var waiting = rows.indexOf(b.getAttribute('data-artist') || b.getAttribute('data-from') + '\n' + b.getAttribute('data-to')) >= 0;
+                    b.disabled = waiting;
+                    b.textContent = waiting ? 'In the queue' : 'Apply';
                 });
             }
 
-            // The header box: ticked when every row on the page is, mixed when some are.
-            function syncPageBox(p) {
-                var head = p.querySelector('.au-pagebox');
-                if (!head) { return; }
-                var boxes = Array.prototype.slice.call(p.querySelectorAll('tbody input.au-skip'));
-                var on = boxes.filter(function (b) { return b.checked; }).length;
-                head.checked = boxes.length > 0 && on === boxes.length;
-                head.indeterminate = on > 0 && on < boxes.length;
+            // Ignores a row of the two lists, or restores one from Ignored. Either way it leaves the list it was in.
+            function setIgnored(name, item, button) {
+                var genre = name === 'genres' || item.Kind === 'Genre';
+                var artist = name === 'genres' ? item.Artist : item.Name || item.From;
+                var ignore = name !== 'ignored';
+                button.disabled = true;
+                postJson('TaggerFin/Skip', genre
+                    ? { Kind: 'Genre', Artist: artist, Skipped: ignore }
+                    : { Kind: 'AlbumArtist', From: artist, To: item.To, Skipped: ignore }).then(function () {
+                    loadList(name);
+                    loadUnify();
+                }, function () {
+                    button.disabled = false;
+                    Dashboard.alert('Could not save that.');
+                });
             }
 
             ['albumartists', 'genres'].forEach(function (name) {
                 var p = panel(name);
-                p.querySelector('.au-pagebox').addEventListener('change', function () {
-                    var want = this.checked;
-                    p.querySelectorAll('tbody input.au-skip').forEach(function (box) {
-                        if (box.checked !== want) { box.checked = want; toggleSkip(name, box); }
-                    });
-                    syncPageBox(p);
-                });
-                p.querySelectorAll('.au-bulk').forEach(function (b) {
-                    b.addEventListener('click', function () {
-                        var skip = b.getAttribute('data-skip') === 'true';
-                        var total = state[name].total || 0;
-                        var filtered = p.querySelector('.au-search').value || (p.querySelector('.au-show') && p.querySelector('.au-show').value !== 'all');
-                        if (!window.confirm((skip ? 'Untick (skip) ' : 'Tick (apply) ') + total + ' rows' +
-                            (filtered ? ' matching the current search and filter' : '') + ', on every page?')) { return; }
-                        postJsonFor('TaggerFin/SkipAll', {
-                            Kind: name === 'genres' ? 'Genre' : 'AlbumArtist', Skipped: skip,
-                            Search: p.querySelector('.au-search').value, Show: p.querySelector('.au-show').value
-                        }).then(function () { loadList(name); }, function () { Dashboard.alert('Could not save that.'); });
-                    });
+                p.querySelector('.au-bulk').addEventListener('click', function () {
+                    var show = p.querySelector('.au-show');
+                    var search = p.querySelector('.au-search').value;
+                    if (!state[name].total || !window.confirm('Ignore all ' + state[name].total + ' rows in this list' + (search ? ' matching your search' : '') +
+                        ', on every page? You can restore them under Ignored.')) { return; }
+                    postJsonFor('TaggerFin/SkipAll', {
+                        Kind: name === 'genres' ? 'Genre' : 'AlbumArtist', Skipped: true, Search: search, Show: show ? show.value : 'all'
+                    }).then(function () { loadList(name); loadUnify(); }, function () { Dashboard.alert('Could not save that.'); });
                 });
             });
 
-            // The box means "apply": unticked is skipped.
-            function toggleSkip(name, box) {
-                var skipped = !box.checked;
-                var body = name === 'genres'
-                    ? { Kind: 'Genre', Artist: box.getAttribute('data-artist'), Skipped: skipped }
-                    : { Kind: 'AlbumArtist', From: box.getAttribute('data-from'), To: box.getAttribute('data-to'), Skipped: skipped };
-                box.closest('tr').classList.toggle('au-skipped', skipped);
-                postJson('TaggerFin/Skip', body).catch(function () {
-                    box.checked = !box.checked;
-                    box.closest('tr').classList.toggle('au-skipped', !box.checked);
-                    Dashboard.alert('Could not save that.');
-                });
-            }
+            el('AuRestoreAll').addEventListener('click', function () {
+                var search = panel('ignored').querySelector('.au-search').value;
+                if (!state.ignored.total || !window.confirm('Restore all ' + state.ignored.total + ' ignored rows' + (search ? ' matching your search' : '') +
+                    ', on every page? Later runs can change them again.')) { return; }
+                postJsonFor('TaggerFin/SkipAll', { Kind: 'AlbumArtist', Skipped: false, Search: search }).then(function () {
+                    return postJsonFor('TaggerFin/SkipAll', { Kind: 'Genre', Skipped: false, Search: search });
+                }).catch(function () { Dashboard.alert('Could not restore all of them.'); }).then(function () { loadList('ignored'); loadUnify(); });
+            });
 
             // ---- genre chooser ----------------------------------------------------------------
             var genreFor = null;
@@ -1368,7 +1436,8 @@ hed pe =&gt; (hed) p.e.</pre>
 
             function setStatus(s) {
                 var el2 = el('TaggerFinStatus');
-                if (!s || (!s.Running && !s.Message)) { el2.textContent = ''; return; }
+                // A run from the queue shows as a job instead.
+                if (!s || s.FromQueue || (!s.Running && !s.Message)) { el2.textContent = ''; return; }
                 var what = { AlbumArtists: 'Album artists', Genres: 'Genres', Automatic: 'Automatic run', NfoFiles: 'NFO files', Check: 'Names and genres' }[s.Scope] || s.Scope;
                 if (!s.Running) { el2.textContent = what + ': ' + s.Message; return; }
                 el2.innerHTML = esc(what + ' ' + (s.Scope === 'Check' ? 'check' : s.Apply ? 'applying' : 'preview') + ' running: ' + Math.round(s.Progress || 0) + '%') + bar(s.Progress);
@@ -1392,7 +1461,7 @@ hed pe =&gt; (hed) p.e.</pre>
 
             // ---- Write tags ------------------------------------------------------------------------
             var tags = { process: 'NamesGenres', page: 1, picked: {}, previewKey: null, max: 50, polling: null,
-                filter: { Artists: [], Genres: [], Decades: [], Fields: [], Nfo: [] }, options: {}, unify: {} };
+                filter: { Artists: [], Genres: [], Decades: [], Fields: [], Nfo: [], Except: [] }, options: {}, unify: {} };
             var processHelp = {
                 NamesGenres: 'Writes each song\'s album artist and genres, as Jellyfin has them now, into the file. Nothing else.',
                 Other: 'A separate batch for other fields, when Jellyfin has better data than the files: untick any field you don\'t want to write. Albums written here are tracked apart from Album artist & genres.'
@@ -1435,15 +1504,21 @@ hed pe =&gt; (hed) p.e.</pre>
             // ---- what is running, waiting and just finished -------------------------------------------
             var jobStates = { Queued: 'Waiting', Running: 'Running', Done: 'Done', Failed: 'Failed', Cancelled: 'Cancelled' };
 
+            function isRun(j) { return j.Kind === 'Preview' || j.Kind === 'Apply'; }
+
+            function jobTitle(j) { return isRun(j) ? j.Kind + ': ' + j.Title : j.Title; }
+
             function showJobs(jobs) {
                 var active = jobs.filter(function (j) { return !j.Finished; });
                 var finished = jobs.filter(function (j) { return j.Finished; });
-                var place = {};   // writes and scans queue apart
+                var place = {};
+                // Scans, previews and applies, and writes and undos queue apart.
+                function queueOf(j) { return j.Kind === 'Scan' ? 'scan' : isRun(j) ? 'run' : 'write'; }
                 function card(j) {
                     var state = jobStates[j.State] || j.State;
-                    if (j.State === 'Queued') { place[j.Kind === 'Scan'] = (place[j.Kind === 'Scan'] || 0) + 1; state = 'Waiting, number ' + place[j.Kind === 'Scan']; }
+                    if (j.State === 'Queued') { var q = queueOf(j); place[q] = (place[q] || 0) + 1; state = 'Waiting, number ' + place[q]; }
                     if (j.State === 'Running') { state += ' · ' + Math.round(j.Progress) + '%'; }
-                    return '<div class="au-job" data-state="' + esc(j.State) + '"><div class="au-jobhead"><span class="au-jobtitle"><b>' + esc(j.Title) + '</b></span>' +
+                    return '<div class="au-job" data-state="' + esc(j.State) + '"><div class="au-jobhead"><span class="au-jobtitle"><b>' + esc(jobTitle(j)) + '</b></span>' +
                         '<span class="au-jobstate ' + (j.State === 'Done' ? 'au-ok' : j.State === 'Failed' ? 'au-flag' : 'au-muted') + '">' + esc(state) + '</span>' +
                         (j.CanCancel ? '<button type="button" class="au-btn" data-job="' + esc(j.Id) + '">' + (j.State === 'Queued' ? 'Cancel' : 'Stop') + '</button>' : '') + '</div>' +
                         (j.Finished ? '' : bar(j.Progress)) +
@@ -1451,7 +1526,21 @@ hed pe =&gt; (hed) p.e.</pre>
                 }
                 // Only the last finished job stays here; the rest are on the Log tab.
                 finished.sort(function (a, b) { return new Date(b.Finished) - new Date(a.Finished); });
-                el('AuJobs').innerHTML = active.map(card).join('') + finished.slice(0, 1).map(card).join('');
+                // A long queue folds up, so it doesn't push the list you are working in off the screen.
+                var cards = active.map(card), running = active.filter(function (j) { return j.State === 'Running'; }).length;
+                var shown = cards.length - running > 2 ? running + 1 : cards.length;
+                var order = active.map(function (j, n) { return n; }).sort(function (a, b) {
+                    return (active[a].State === 'Queued') - (active[b].State === 'Queued') || a - b;
+                });
+                var wasOpen = !!el('AuJobs').querySelector('details[open]');
+                el('AuJobs').innerHTML = order.slice(0, shown).map(function (n) { return cards[n]; }).join('') +
+                    (shown < cards.length ? '<details class="au-more"' + (wasOpen ? ' open' : '') + '><summary>' + (cards.length - shown) + ' more waiting</summary>' +
+                        order.slice(shown).map(function (n) { return cards[n]; }).join('') + '</details>' : '') +
+                    finished.slice(0, 1).map(card).join('');
+                Object.keys(waitingRows).forEach(function (id) {
+                    if (!active.some(function (j) { return j.Id === id; })) { delete waitingRows[id]; }
+                });
+                markWaitingRows();
                 el('AuJobs').querySelectorAll('[data-job]').forEach(function (b) {
                     b.addEventListener('click', function () {
                         postJson('TaggerFin/Tags/Cancel?id=' + encodeURIComponent(b.getAttribute('data-job')), {}).then(pollJobs, pollJobs);
@@ -1459,10 +1548,16 @@ hed pe =&gt; (hed) p.e.</pre>
                 });
 
                 var ids = finished.map(function (j) { return j.Id; });
-                var fresh = tags.finished && ids.some(function (id) { return tags.finished.indexOf(id) < 0; });
+                var news = tags.finished ? finished.filter(function (j) { return tags.finished.indexOf(j.Id) < 0; }) : [];
+                var fresh = news.length > 0;
                 tags.finished = ids;
                 if (fresh && current === 'tags') { loadTagAlbums(); loadBatches(); loadScanSummary(); }
                 if (fresh && unifyParts.indexOf(current) >= 0) { loadUnify(); }
+                if (news.some(isRun)) {
+                    el('TaggerFinStatus').textContent = '';
+                    if (state[current]) { loadList(current); }
+                    if (current !== 'settings') { load(); }
+                }
                 if (fresh) { loadLog(); }
                 clearTimeout(tags.polling);
                 if (active.length && document.body.contains(page)) { tags.polling = setTimeout(pollJobs, 1500); }
@@ -1478,8 +1573,7 @@ hed pe =&gt; (hed) p.e.</pre>
                     el('AuLogList').innerHTML = list.slice(0, logShown).map(function (e) {
                         var secs = Math.round((new Date(e.Finished) - new Date(e.Started)) / 1000);
                         var took = secs < 1 ? '' : secs < 60 ? ', took ' + secs + ' s' : ', took ' + Math.round(secs / 60) + ' min';
-                        var title = e.Kind === 'Preview' || e.Kind === 'Apply' ? e.Kind + ': ' + e.Title : e.Title;
-                        return '<div class="au-job" data-state="' + esc(e.State) + '"><div class="au-jobhead"><span class="au-jobtitle"><b>' + esc(title) + '</b></span>' +
+                        return '<div class="au-job" data-state="' + esc(e.State) + '"><div class="au-jobhead"><span class="au-jobtitle"><b>' + esc(jobTitle(e)) + '</b></span>' +
                             '<span class="au-jobstate ' + (e.State === 'Done' ? 'au-ok' : e.State === 'Failed' ? 'au-flag' : 'au-muted') + '">' + esc(jobStates[e.State] || e.State) + '</span></div>' +
                             '<div class="au-muted">' + esc(new Date(e.Finished).toLocaleString() + took) + '</div><div>' + esc(e.Message) + '</div>' +
                             (e.Details.length ? '<details data-at="' + esc(e.Finished) + '"' + (open.indexOf(e.Finished) < 0 ? '' : ' open') + '><summary class="au-muted">Details (' + e.Details.length + ')</summary>' +
@@ -1521,7 +1615,7 @@ hed pe =&gt; (hed) p.e.</pre>
                                 : a.Differ === 0 ? '<span class="au-ok">all ' + a.Files + ' match</span>'
                                 : '<span class="au-flag">' + a.Differ + ' of ' + a.Files + ' differ</span><div class="au-muted">' + esc(a.DifferFields) + '</div>') + '</td>' +
                             '<td>' + ({ matches: '<span class="au-ok">matches</span>', differs: '<span class="au-flag">differs</span>', none: '<span class="au-muted">none</span>' }[a.Nfo] || '') + '</td>' +
-                            '<td class="au-actions">' + (written ? '<span class="au-muted">written ' + new Date(a.Written).toLocaleString() + '</span> ' +
+                            '<td class="au-actions"><button type="button" class="au-btn" data-find="' + a.Id + '" title="Search for this album\'s metadata and its songs\' lyrics">Find…</button>' + (written ? '<span class="au-muted">written ' + new Date(a.Written).toLocaleString() + '</span> ' +
                                 '<button type="button" class="au-btn" data-forget="' + a.Id + '">Allow again</button>' : '') + '</td></tr>';
                     }).join('') || '<tr><td colspan="8" class="au-muted">' + (el('AuTagShow').value === 'unify' ? 'No album needs unify, as of the last scan.' : el('AuTagShow').value === 'needs' ? 'Nothing scanned needs tagging. Browse Not written yet (each page is read as you go) or press Scan.' : 'No albums here.') + '</td></tr>';
                     el('AuTagAlbums').querySelectorAll('input[data-id]').forEach(function (b) {
@@ -1532,6 +1626,11 @@ hed pe =&gt; (hed) p.e.</pre>
                                 tags.picked[id] = true;
                             } else { delete tags.picked[id]; }
                             updatePicked();
+                        });
+                    });
+                    el('AuTagAlbums').querySelectorAll('[data-find]').forEach(function (b) {
+                        b.addEventListener('click', function () {
+                            openFind(r.Items.filter(function (a) { return a.Id === b.getAttribute('data-find'); })[0]);
                         });
                     });
                     el('AuTagAlbums').querySelectorAll('[data-forget]').forEach(function (b) {
@@ -1552,6 +1651,136 @@ hed pe =&gt; (hed) p.e.</pre>
                 });
             }
 
+            // ---- find metadata and lyrics for one album, with Jellyfin's own searches ---------------------
+            var finding = null;   // the album the window is open for
+
+            function showFindTab(tab) {
+                el('AuFindDialog').querySelectorAll('[data-find-tab]').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-find-tab') === tab); });
+                el('AuFindMetadata').hidden = tab !== 'metadata';
+                el('AuFindLyrics').hidden = tab !== 'lyrics';
+                if (tab === 'lyrics' && !finding.songs) { loadSongs(); }
+            }
+
+            function openFind(album) {
+                finding = { album: album };
+                el('AuFindTitle').textContent = album.Name + ' · ' + album.AlbumArtist;
+                el('AuFindName').value = album.Name;
+                el('AuFindArtist').value = album.AlbumArtist;
+                el('AuFindYear').value = album.Year || '';
+                el('AuFindMbid').value = '';
+                el('AuFindResults').innerHTML = '';
+                el('AuFindSongs').innerHTML = '';
+                showFindTab('metadata');
+                openDialog(el('AuFindDialog'));
+            }
+
+            function searchMetadata() {
+                var mine = finding, box = el('AuFindResults');
+                var year = parseInt(el('AuFindYear').value, 10), mbid = el('AuFindMbid').value.trim(), artist = el('AuFindArtist').value.trim();
+                var info = { Name: el('AuFindName').value.trim(), AlbumArtists: artist ? [artist] : [], ProviderIds: mbid ? { MusicBrainzAlbum: mbid } : {} };
+                if (year) { info.Year = year; }
+                if (!info.Name && !mbid) { Dashboard.alert('Type an album name or a MusicBrainz release ID.'); return; }
+                box.innerHTML = '<p class="au-muted">Searching…</p>';
+                mine.search = (mine.search || 0) + 1;
+                var turn = mine.search;
+                postJsonFor('Items/RemoteSearch/MusicAlbum', { ItemId: mine.album.Id, SearchInfo: info }).then(function (found) {
+                    if (finding !== mine || turn !== mine.search) { return; }
+                    box.innerHTML = found.map(function (r, n) {
+                        var by = (r.AlbumArtist && r.AlbumArtist.Name) || (r.Artists || []).map(function (a) { return a.Name; }).join(', ');
+                        return '<div class="au-found">' + (/^https?:/i.test(r.ImageUrl || '') ? '<img loading="lazy" alt="" referrerpolicy="no-referrer" src="' + esc(r.ImageUrl) + '" />' : '') +
+                            '<div><b>' + esc(r.Name) + '</b><br>' + esc([by, r.ProductionYear].filter(Boolean).join(' · ')) +
+                            '<div class="au-muted">' + esc(r.SearchProviderName) + '</div></div>' +
+                            '<button type="button" class="au-btn" data-use="' + n + '">Use this</button></div>';
+                    }).join('') || '<p class="au-muted">Nothing found. Try a shorter name or leave the year out. Jellyfin also says this when a provider is busy, so a second try can help.</p>';
+                    box.querySelectorAll('[data-use]').forEach(function (b) {
+                        b.addEventListener('click', function () { useMetadata(mine, found[parseInt(b.getAttribute('data-use'), 10)]); });
+                    });
+                }, function () { if (finding === mine && turn === mine.search) { box.innerHTML = '<p class="au-flag">The search failed. Try again in a moment.</p>'; } });
+            }
+
+            function useMetadata(mine, result) {
+                var images = el('AuFindImages').checked;
+                if (!window.confirm('Replace the details of "' + mine.album.Name + '" in Jellyfin with "' + result.Name + '" from ' + result.SearchProviderName +
+                    (images ? ', images too' : '') + '? "Undo last TaggerFin run" does not cover this.')) { return; }
+                var box = el('AuFindResults');
+                box.innerHTML = '<p class="au-muted">Getting the details. This can take a minute…</p>';
+                postJson('Items/RemoteSearch/Apply/' + mine.album.Id + '?replaceAllImages=' + images, result).then(function () {
+                    if (finding === mine) { box.innerHTML = '<p class="au-ok">Done. Press Scan to see whether its names or genres need unify again.</p>'; }
+                    loadTagAlbums();
+                }, function () { if (finding === mine) { box.innerHTML = '<p class="au-flag">Jellyfin could not use that result.</p>'; } });
+            }
+
+            function loadSongs() {
+                var mine = finding, box = el('AuFindSongs');
+                box.innerHTML = '<p class="au-muted">Loading songs…</p>';
+                getJson('Items', { userId: ApiClient.getCurrentUserId(), parentId: mine.album.Id, includeItemTypes: 'Audio', recursive: true, sortBy: 'ParentIndexNumber,IndexNumber,SortName' }).then(function (r) {
+                    if (finding !== mine) { return; }
+                    mine.songs = r.Items;
+                    box.innerHTML = r.Items.map(function (s, n) {
+                        return '<div data-song="' + n + '"><div class="au-found"><div>' + (s.IndexNumber ? s.IndexNumber + '. ' : '') + esc(s.Name) + ' <span class="au-haslyrics"></span></div>' +
+                            '<button type="button" class="au-btn" data-do="show">Show</button><button type="button" class="au-btn" data-do="search">Search</button></div><div class="au-songlyrics"></div></div>';
+                    }).join('') || '<p class="au-muted">No songs.</p>';
+                    box.querySelectorAll('[data-song]').forEach(function (row) {
+                        var song = mine.songs[parseInt(row.getAttribute('data-song'), 10)];
+                        markLyrics(row, song.HasLyrics);
+                        row.querySelector('[data-do=show]').addEventListener('click', function () { showLyrics(row, song); });
+                        row.querySelector('[data-do=search]').addEventListener('click', function () { searchLyrics(row, song); });
+                    });
+                }, function () { if (finding === mine) { box.innerHTML = '<p class="au-flag">Could not load the songs.</p>'; } });
+            }
+
+            function markLyrics(row, has) {
+                row.querySelector('.au-haslyrics').innerHTML = has ? '<span class="au-ok">has lyrics</span>' : '<span class="au-muted">no lyrics</span>';
+                row.querySelector('[data-do=show]').hidden = !has;
+            }
+
+            function lyricText(dto) { return ((dto && dto.Lyrics) || []).map(function (l) { return l.Text; }).join('\n'); }
+
+            function showLyrics(row, song) {
+                var box = row.querySelector('.au-songlyrics');
+                if (box.querySelector('.au-current')) { box.innerHTML = ''; return; }
+                // Jellyfin takes a moment to list lyrics it just saved, so those are shown from here.
+                (song.saved ? Promise.resolve(song.saved) : getJson('Audio/' + song.Id + '/Lyrics')).then(function (d) {
+                    box.innerHTML = '<div class="au-lyrics au-current">' + esc(lyricText(d)) + '</div>';
+                }, function () { box.innerHTML = '<p class="au-flag">Could not read the lyrics.</p>'; });
+            }
+
+            function searchLyrics(row, song) {
+                var box = row.querySelector('.au-songlyrics');
+                box.innerHTML = '<p class="au-muted">Searching…</p>';
+                getJson('Audio/' + song.Id + '/RemoteSearch/Lyrics').then(function (found) {
+                    box.innerHTML = found.map(function (r, n) {
+                        var m = (r.Lyrics && r.Lyrics.Metadata) || {};
+                        return '<div class="au-found"><div>' + esc([m.Title, m.Artist, m.Album].filter(Boolean).join(' · ') || song.Name) +
+                            '<div class="au-muted">' + esc(r.ProviderName) + (m.IsSynced ? ', timed to the music' : ', plain text') + '</div>' +
+                            '<details><summary class="au-muted">Read</summary><div class="au-lyrics">' + esc(lyricText(r.Lyrics)) + '</div></details></div>' +
+                            '<button type="button" class="au-btn" data-use="' + n + '">Use this</button></div>';
+                    }).join('') || '<p class="au-muted">No lyrics found. Jellyfin also says this when the provider is busy, so a second try can help.</p>';
+                    box.querySelectorAll('[data-use]').forEach(function (b) {
+                        b.addEventListener('click', function () {
+                            if (song.HasLyrics && !window.confirm('Replace the lyrics "' + song.Name + '" has now?')) { return; }
+                            b.disabled = true;
+                            postJsonFor('Audio/' + song.Id + '/RemoteSearch/Lyrics/' + encodeURIComponent(found[parseInt(b.getAttribute('data-use'), 10)].Id), {}).then(function (d) {
+                                song.HasLyrics = true;
+                                song.saved = d;
+                                markLyrics(row, true);
+                                box.innerHTML = '<p class="au-ok">Saved.</p>';
+                            }, function () { b.disabled = false; Dashboard.alert('Could not save those lyrics. The provider may be busy: try again in a moment.'); });
+                        });
+                    });
+                }, function () { box.innerHTML = '<p class="au-flag">The search failed. Jellyfin needs a lyrics plugin, such as LrcLib.</p>'; });
+            }
+
+            el('AuFindDialog').querySelectorAll('[data-find-tab]').forEach(function (b) {
+                b.addEventListener('click', function () { showFindTab(b.getAttribute('data-find-tab')); });
+            });
+            el('AuFindSearch').addEventListener('click', searchMetadata);
+            el('AuFindMetadata').addEventListener('keydown', function (e) {
+                if (e.key === 'Enter' && e.target.matches('.au-field input')) { e.preventDefault(); searchMetadata(); }
+            });
+            el('AuFindClose').addEventListener('click', function () { closeDialog(el('AuFindDialog')); });
+            el('AuFindDialog').addEventListener('click', function (e) { if (e.target === this) { closeDialog(this); } });
+
             // ---- filter menu: tick artists, genres… to narrow the album list --------------------------
             var groupNames = { Artists: 'Artist', Genres: 'Genre', Decades: 'Decade', Fields: 'Differs in', Nfo: 'album.nfo' };
 
@@ -1563,6 +1792,46 @@ hed pe =&gt; (hed) p.e.</pre>
 
             function filterValue(group, v) { return group === 'Decades' ? parseInt(v, 10) : v; }
 
+            // In an "except" group everything is ticked but the values listed.
+            function isExcept(group) { return tags.filter.Except.indexOf(group) >= 0; }
+
+            function setExcept(group, on) {
+                tags.filter.Except = tags.filter.Except.filter(function (g) { return g !== group; }).concat(on ? [group] : []);
+            }
+
+            function optionValues(group) { return (tags.options[group] || []).map(function (o) { return filterValue(group, o.Value); }); }
+
+            function foundBy(group, q) {
+                return function (v) { return !q || String(filterLabel(group, v)).toLowerCase().indexOf(q) >= 0; };
+            }
+
+            /** Select all, None or Invert. While something is typed in the group's search, all and none take just what it finds. */
+            function pickGroup(box, how) {
+                var group = box.getAttribute('data-group');
+                var find = box.querySelector('input[type=search]');
+                var q = find ? find.value.trim().toLowerCase() : '';
+                var old = tags.filter[group], wasExcept = isExcept(group);
+                if (how === 'invert') {
+                    setExcept(group, !wasExcept);
+                } else if (!q) {
+                    tags.filter[group] = [];
+                    setExcept(group, how === 'all');
+                } else {
+                    var found = foundBy(group, q);
+                    var rest = old.filter(function (v) { return !found(v); });
+                    tags.filter[group] = (how === 'all') === wasExcept ? rest : rest.concat(optionValues(group).filter(found));
+                }
+                // The filter travels in the address, which has a length limit.
+                if (encodeURIComponent(JSON.stringify(tags.filter)).length > 6000) {
+                    tags.filter[group] = old;
+                    setExcept(group, wasExcept);
+                    Dashboard.alert('That is too many at once. Type a little more to narrow it, or use Invert.');
+                    return;
+                }
+                renderFilterGroup(box);
+                filtersChanged();
+            }
+
             function renderFilterGroup(box) {
                 var group = box.getAttribute('data-group');
                 var find = box.querySelector('input[type=search]');
@@ -1573,9 +1842,10 @@ hed pe =&gt; (hed) p.e.</pre>
                 picked.forEach(function (v) {
                     if (!all.some(function (o) { return o.value === v; })) { all.unshift({ value: v, albums: 0 }); }
                 });
-                var rows = all.filter(function (o) { return !q || String(filterLabel(group, o.value)).toLowerCase().indexOf(q) >= 0; });
+                var found = foundBy(group, q), except = isExcept(group);
+                var rows = all.filter(function (o) { return found(o.value); });
                 box.querySelector('.au-filteropts').innerHTML = rows.slice(0, 200).map(function (o) {
-                    return '<label><input type="checkbox" value="' + esc(o.value) + '"' + (picked.indexOf(o.value) >= 0 ? ' checked' : '') + ' /><span>' +
+                    return '<label><input type="checkbox" value="' + esc(o.value) + '"' + ((picked.indexOf(o.value) >= 0) !== except ? ' checked' : '') + ' /><span>' +
                         esc(filterLabel(group, o.value)) + '</span><span class="au-count">' + o.albums + '</span></label>';
                 }).join('') + (rows.length > 200 ? '<div class="au-muted">' + (rows.length - 200) + ' more: type above to find them.</div>' : '') ||
                     '<div class="au-muted">' + (group === 'Fields' ? 'None among the albums read so far.' : 'None.') + '</div>';
@@ -1600,7 +1870,7 @@ hed pe =&gt; (hed) p.e.</pre>
                     return tags.filter[group].map(function (v) {
                         n++;
                         return '<button type="button" data-group="' + group + '" data-value="' + esc(v) + '" title="Remove this filter">' +
-                            groupNames[group] + ': ' + esc(filterLabel(group, v)) + ' ✕</button>';
+                            (isExcept(group) ? 'Not ' : '') + groupNames[group] + ': ' + esc(filterLabel(group, v)) + ' ✕</button>';
                     }).join('');
                 }).join('');
                 el('AuTagFilter').querySelector('span').textContent = 'Filters' + (n ? ' (' + n + ')' : '') + ' ▾';
@@ -1634,7 +1904,11 @@ hed pe =&gt; (hed) p.e.</pre>
             el('AuTagFilterMenu').addEventListener('change', function (e) {
                 if (!e.target.matches('input[type=checkbox]')) { return; }
                 var group = e.target.closest('[data-group]').getAttribute('data-group');
-                setFilter(group, filterValue(group, e.target.value), e.target.checked);
+                setFilter(group, filterValue(group, e.target.value), e.target.checked !== isExcept(group));
+            });
+            el('AuTagFilterMenu').addEventListener('click', function (e) {
+                var b = e.target.closest('button[data-pick]');
+                if (b) { pickGroup(b.closest('[data-group]'), b.getAttribute('data-pick')); }
             });
             el('AuTagFilterMenu').addEventListener('input', function (e) {
                 if (e.target.matches('input[type=search]')) { renderFilterGroup(e.target.closest('[data-group]')); }
@@ -1853,8 +2127,7 @@ hed pe =&gt; (hed) p.e.</pre>
                 notdone: 'Artists with no genres chosen yet whose albums would change (artist page and genre mapping). Choose genres… moves an artist to "Chosen, not applied".',
                 pending: 'Artists you chose genres for whose albums don\'t all have them yet. Apply here sets just these artists.',
                 applied: 'Artists you chose genres for, with every album already set. Nothing to do.',
-                all: 'Every album artist.',
-                skipped: 'Artists you unticked: their albums keep their own genres.'
+                all: 'Every album artist, except the ignored ones.'
             };
 
             function setSubTab(show) {
@@ -1881,19 +2154,15 @@ hed pe =&gt; (hed) p.e.</pre>
                     if (apply && !window.confirm(scope === 'Genres'
                         ? 'Set genres in Jellyfin for the ' + (state.genres.total || 0) + ' artists in "' + gTab + '"' +
                           (gp.querySelector('.au-search').value ? ' matching your search' : '') +
-                          ' (unticked ones excepted)? Other tabs are left alone. "Undo last TaggerFin run" takes it back.'
+                          '? Other tabs are left alone. "Undo last TaggerFin run" takes it back.'
                         : scope === 'NfoFiles'
                         ? 'Write the album artists Jellyfin has now (and your chosen genres) into every existing album.nfo? Nothing in Jellyfin changes. The old files are kept, and "Undo last TaggerFin run" puts them back.'
-                        : 'Rename album artists in Jellyfin, except the ones skipped? This can be undone with "Undo last TaggerFin run".')) {
+                        : 'Rename album artists in Jellyfin, except the ones you ignored? This can be undone with "Undo last TaggerFin run".')) {
                         return;
                     }
                     var body = { Scope: scope, Apply: apply };
                     if (scope === 'Genres' && apply) { body.Show = gShow; body.Search = gp.querySelector('.au-search').value; }
-                    postJson('TaggerFin/Run', body).then(function () {
-                        poll();
-                    }).catch(function () {
-                        Dashboard.alert('A run is already going. Wait for it to finish.');
-                    });
+                    queueRun(body);
                 });
             });
 
@@ -1964,14 +2233,14 @@ hed pe =&gt; (hed) p.e.</pre>
                 if (this.value) { el('AuRuleCanonical').value = this.value; }
             });
 
-            // Saving a rule puts its changes in the tab's Apply list (ticked); nothing changes until Apply.
+            // Saving a rule puts its changes in the tab's list; nothing changes until Apply.
             function previewAfterSave(scope) {
                 return postJson('TaggerFin/Run', { Scope: scope, Apply: false }).then(function () {
-                    poll();
+                    pollJobs();
                     el('TaggerFinStatus').textContent = 'Saved. Its changes are being added to the ' +
-                        (scope === 'Genres' ? 'Genres' : 'Album artists') + ' list, ticked; press Apply there (or untick what you don\'t want).';
+                        (scope === 'Genres' ? 'Genres' : 'Album artists') + ' list; press Apply there, or Ignore what you don\'t want.';
                 }, function () {
-                    el('TaggerFinStatus').textContent = 'Saved. Another run is going; press Preview when it finishes to see the changes.';
+                    el('TaggerFinStatus').textContent = 'Saved. Press Preview to see its changes.';
                 });
             }
 
@@ -1996,24 +2265,16 @@ hed pe =&gt; (hed) p.e.</pre>
                             var keep = g.Names[parseInt(b.getAttribute('data-k'), 10)].Name;
                             var others = g.Names.map(function (x) { return x.Name; }).filter(function (x) { return x !== keep; });
                             if (!window.confirm('Merge into "' + keep + '"?\n\nThis saves a rule turning ' + others.map(function (o) { return '"' + o + '"'; }).join(', ') +
-                                ' into "' + keep + '" (also for new albums), re-ticks those renames if you had unticked them, and applies them now ' +
+                                ' into "' + keep + '" (also for new albums), restores those renames if you had ignored them, and applies them now ' +
                                 '(album artists in Jellyfin and album.nfo). Undo can put it back.')) { return; }
                             b.disabled = true;
                             b.closest('.au-lookgroup').style.opacity = '.5';
                             postJson('TaggerFin/LookAlikes/Merge', { Keep: keep, Others: others }).then(function () {
-                                el('TaggerFinStatus').textContent = 'Merging into "' + keep + '"…';
-                                poll();
-                                var wait = setInterval(function () {
-                                    getJson('TaggerFin/Status').then(function (st) {
-                                        if (st.Running) { return; }
-                                        clearInterval(wait);
-                                        el('TaggerFinStatus').textContent = st.Message || 'Merged.';
-                                        loadUnify(); loadList('rules'); loadList('albumartists');
-                                    });
-                                }, 2000);
-                            }, function (e) {
+                                pollJobs();
+                                loadList('rules');
+                            }, function () {
                                 b.disabled = false; b.closest('.au-lookgroup').style.opacity = '';
-                                Dashboard.alert(e && e.status === 409 ? 'A run is going. Merge again when it finishes.' : 'Could not merge.');
+                                Dashboard.alert('Could not merge.');
                             });
                         });
                     });
@@ -2026,6 +2287,7 @@ hed pe =&gt; (hed) p.e.</pre>
             function loadUnify() {
                 loadScanSummary();
                 loadLookAlikes();
+                getJson('TaggerFin/Ignored', { pageSize: 10 }).then(function (r) { pillCount('ignored', 'Ignored', r.Total); });
                 return getJson('TaggerFin/Tags/Albums', { process: 'NamesGenres', show: 'unify', page: unifyPage, pageSize: 20 }).then(function (r) {
                     unifyPage = r.Page;
                     el('AuUnifyTable').hidden = !r.Items.length;

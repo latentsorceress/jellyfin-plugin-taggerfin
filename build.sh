@@ -3,7 +3,7 @@
 #   dist/TaggerFin_<version>/{Jellyfin.Plugin.TaggerFin.dll,meta.json}  and a zip of it.
 set -euo pipefail
 cd "$(dirname "$0")"
-VERSION=1.8.0.0
+VERSION=1.9.0.0
 ENGINE=$(command -v podman || command -v docker)
 "$ENGINE" run --rm -v "$PWD":/w:Z -w /w mcr.microsoft.com/dotnet/sdk:10.0 bash -c '
   set -e
@@ -15,7 +15,7 @@ cp dist/publish/Jellyfin.Plugin.TaggerFin.dll dist/publish/TagLibSharp.dll "$OUT
 cat > "$OUT/meta.json" <<JSON
 {
   "category": "Metadata",
-  "changelog": "The settings page has five sections: Unify, Write tags, Rules, Log and Settings. Scans find the albums that need unify and the ones that need tags, every night and after music is added. Scans, writes and undos show their progress and wait in line.",
+  "changelog": "Ignore a rename or an artist's genres to take it out of the lists. Everything ignored is under Unify, in Ignored, where you can restore it. Previews and applies wait in line instead of being refused while another is going. Under Write tags, filters can select all or invert, and Find searches for metadata and lyrics.",
   "description": "Gives every album artist one name, from MusicBrainz or your own rules, and tidies genres. Can copy the result into your music files, which is off by default. You preview every change, and can undo it.",
   "guid": "731592f0-6ec6-407b-a725-2550019fde9a",
   "name": "TaggerFin",

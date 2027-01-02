@@ -93,4 +93,32 @@ public sealed class TagQueueTests : IDisposable
         Assert.Equal(["next"], _log);
         Assert.Equal(["Done", "Failed"], _actions.Latest(2).Select(e => e.State));
     }
+
+    [Fact]
+    public async Task ARunningPreviewCanBeStoppedButNotAnApply()
+    {
+        using var started = new SemaphoreSlim(0);
+        using var finish = new SemaphoreSlim(0);
+        var preview = _queue.Add(Job(TagQueue.Preview, "preview", job =>
+        {
+            started.Release();
+            job.Stop.Token.WaitHandle.WaitOne(Limit);
+            job.Stop.Token.ThrowIfCancellationRequested();
+            return string.Empty;
+        }));
+        var apply = _queue.Add(Job(TagQueue.Apply, "apply", _ =>
+        {
+            started.Release();
+            finish.Wait(Limit);
+            return string.Empty;
+        }));
+        Assert.True(await started.WaitAsync(Limit));
+        Assert.True(_queue.Cancel(preview.Id));
+        Assert.True(await started.WaitAsync(Limit));
+        Assert.False(_queue.Cancel(apply.Id));
+        finish.Release();
+        await apply.Completion.Task.WaitAsync(Limit);
+        Assert.Equal("Cancelled", preview.State);
+        Assert.Equal("Done", apply.State);
+    }
 }

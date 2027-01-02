@@ -19,6 +19,10 @@ public class TagFilterTests
     [InlineData("""{"Genres":["Metal"],"Decades":[1990]}""", false)]
     [InlineData("""{"Fields":["Genres"],"Nfo":["differs","none"]}""", true)]
     [InlineData("""{"Fields":["AlbumArtists"]}""", false)]
+    [InlineData("""{"Genres":["Pop"],"Except":["Genres"]}""", true)]
+    [InlineData("""{"Genres":["Metal"],"Except":["Genres"]}""", false)]
+    [InlineData("""{"Except":["Artists"]}""", true)]
+    [InlineData("""{"Artists":["Eminem"],"Decades":[1990],"Except":["Artists"]}""", false)]
     public void TicksWidenAGroupAndGroupsNarrow(string json, bool expected) =>
         Assert.Equal(expected, TagFilter.Parse(json)!.Matches(Album));
 

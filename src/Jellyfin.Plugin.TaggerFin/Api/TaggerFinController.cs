@@ -40,38 +40,29 @@ public class TaggerFinController : ControllerBase
 
     private static PluginConfiguration Config => Plugin.Instance!.Configuration;
 
-    /// <summary>Proposed album artist renames from the last album artist run.</summary>
+    /// <summary>Proposed album artist renames from the last album artist run, without the ignored ones.</summary>
     /// <param name="page">1-based page.</param>
     /// <param name="pageSize">10, 20, 50 or 100.</param>
     /// <param name="search">Matches old or new name.</param>
-    /// <param name="show">all, active (not skipped) or skipped.</param>
     [HttpGet("Review/AlbumArtists")]
-    public ActionResult<ReviewPage<AlbumArtistReviewItem>> AlbumArtists(
-        int page = 1, int pageSize = 20, string? search = null, string show = "all")
+    public ActionResult<ReviewPage<AlbumArtistReviewItem>> AlbumArtists(int page = 1, int pageSize = 20, string? search = null)
     {
-        var file = Read<AlbumArtistReviewItem>(TagUnifier.AlbumArtistReviewPath);
-        var skipped = Config.SkippedAlbumArtistRenames.Select(r => (r.From, r.To)).ToHashSet();
-        foreach (var item in file?.Items ?? [])
-        {
-            item.Skipped = skipped.Contains((item.From, item.To));
-        }
-
-        return Page(file, page, pageSize, i => i.Skipped,
-            i => (Matches(search, i.From) || Matches(search, i.To)) && Show(show, i.Skipped));
+        var ignored = Config.SkippedAlbumArtistRenames.Select(r => (r.From, r.To)).ToHashSet();
+        return Page(Read<AlbumArtistReviewItem>(TagUnifier.AlbumArtistReviewPath), page, pageSize,
+            i => !ignored.Contains((i.From, i.To)) && (Matches(search, i.From) || Matches(search, i.To)));
     }
 
-    /// <summary>Proposed genres per album artist from the last genre run.</summary>
+    /// <summary>Proposed genres per album artist from the last genre run, without the ignored artists.</summary>
     [HttpGet("Review/Genres")]
     public ActionResult<ReviewPage<GenreReviewItem>> Genres(
         int page = 1, int pageSize = 20, string? search = null, string show = "all")
     {
         var file = Read<GenreReviewItem>(TagUnifier.GenreReviewPath);
-        var skipped = new HashSet<string>(Config.SkippedGenreArtists, StringComparer.OrdinalIgnoreCase);
+        var ignored = new HashSet<string>(Config.SkippedGenreArtists, StringComparer.OrdinalIgnoreCase);
         var chosen = Config.GenreOverrides.Where(o => o.Genres.Count > 0)
             .ToDictionary(o => o.Artist, o => o.Genres, StringComparer.OrdinalIgnoreCase);
         foreach (var item in file?.Items ?? [])
         {
-            item.Skipped = skipped.Contains(item.Artist);
             // Choices made since the last run show straight away; counts update on the next Preview.
             if (chosen.TryGetValue(item.Artist, out var genres))
             {
@@ -83,11 +74,9 @@ public class TaggerFinController : ControllerBase
             }
         }
 
-        var result = Page(file, page, pageSize, i => i.Skipped,
-            i => (Matches(search, i.Artist) || i.Genres.Any(g => Matches(search, g))) && show switch
+        var result = Page(file, page, pageSize,
+            i => !ignored.Contains(i.Artist) && (Matches(search, i.Artist) || i.Genres.Any(g => Matches(search, g))) && show switch
             {
-                "active" => !i.Skipped && i.Albums + i.Songs > 0,
-                "skipped" => i.Skipped,
                 "chosen" => i.Overridden,
                 "changes" => i.Albums + i.Songs > 0,
                 // The three sub-tabs: nothing chosen yet but something would change; chosen but not
@@ -137,7 +126,7 @@ public class TaggerFinController : ControllerBase
     private static string[] TopGenres(List<string> genres, GenreMap map, Dictionary<string, string> spelling) =>
         map.Top(genres, 2).Select(g => spelling.GetValueOrDefault(g) ?? g).ToArray();
 
-    /// <summary>Skips (or un-skips) one row. Saved straight away; applies from the next run.</summary>
+    /// <summary>Ignores (or restores) one row. Saved straight away; applies from the next run.</summary>
     [HttpPost("Skip")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -147,11 +136,13 @@ public class TaggerFinController : ControllerBase
             && !string.IsNullOrEmpty(request.From) && !string.IsNullOrEmpty(request.To))
         {
             SkipRenames([(request.From, request.To)], request.Skipped);
+            ForgetNeeds(request.Skipped ? [request.From] : [], []);
         }
         else if (string.Equals(request.Kind, "Genre", StringComparison.OrdinalIgnoreCase)
                  && !string.IsNullOrEmpty(request.Artist))
         {
             SkipGenres([request.Artist], request.Skipped);
+            ForgetNeeds([], request.Skipped ? [request.Artist] : []);
         }
         else
         {
@@ -159,6 +150,29 @@ public class TaggerFinController : ControllerBase
         }
 
         return NoContent();
+    }
+
+    /// <summary>Takes what was just ignored off the "needs unify" list, so its counts are right before the next scan.</summary>
+    private void ForgetNeeds(IEnumerable<string> spellings, IEnumerable<string> genreArtists)
+    {
+        var ignored = spellings.ToHashSet(StringComparer.Ordinal);
+        var artists = genreArtists.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // A run that is going writes this list itself when it ends.
+        if ((ignored.Count == 0 && artists.Count == 0) || _unifier.Status.Running)
+        {
+            return;
+        }
+
+        // An album stays listed while another of its album artists still has a rename waiting.
+        var waiting = AlbumArtists(1, AllRows).Value!.Items.Select(i => i.From).ToHashSet(StringComparer.Ordinal);
+        var needs = UnifyNeeds.Load();
+        var albums = _tagger.Albums().Where(a => needs.Albums.ContainsKey(a.Id) && a.AlbumArtists.Count > 0).ToList();
+        needs.Update([], [],
+        [
+            .. albums.Where(a => a.AlbumArtists.Any(ignored.Contains) && !a.AlbumArtists.Any(waiting.Contains)).Select(a => (a.Id, UnifyNeeds.AlbumArtists)),
+            .. albums.Where(a => artists.Contains(a.AlbumArtists[0])).Select(a => (a.Id, UnifyNeeds.Genres)),
+        ]);
+        needs.Save();
     }
 
     private static void SkipRenames(HashSet<(string From, string To)> renames, bool skip) => Settings.Change(c =>
@@ -175,34 +189,57 @@ public class TaggerFinController : ControllerBase
             .. skip ? artists.Distinct(StringComparer.OrdinalIgnoreCase) : [],
         ]);
 
-    /// <summary>Ticks or unticks every row matching the list's search and filter, on every page. Returns how many.</summary>
+    /// <summary>
+    /// Ignores every row in a list that matches its search and filter, on every page; or restores every
+    /// ignored row of that kind that matches the search. Returns how many.
+    /// </summary>
     [HttpPost("SkipAll")]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public ActionResult<int> SkipAll([FromBody] SkipAllRequest request)
     {
         if (string.Equals(request.Kind, "AlbumArtist", StringComparison.OrdinalIgnoreCase))
         {
-            var renames = AlbumArtists(1, AllRows, request.Search, request.Show).Value!.Items.Select(r => (r.From, r.To)).ToHashSet();
+            var renames = request.Skipped
+                ? AlbumArtists(1, AllRows, request.Search).Value!.Items.Select(r => (From: r.From, To: r.To)).ToHashSet()
+                : IgnoredRows(request.Search).Where(r => r.Kind == "AlbumArtist").Select(r => (From: r.Name, To: r.To!)).ToHashSet();
             SkipRenames(renames, request.Skipped);
+            ForgetNeeds(request.Skipped ? renames.Select(r => r.From) : [], []);
             return renames.Count;
         }
 
         if (string.Equals(request.Kind, "Genre", StringComparison.OrdinalIgnoreCase))
         {
-            var artists = Genres(1, AllRows, request.Search, request.Show).Value!.Items.Select(r => r.Artist).ToList();
+            var artists = request.Skipped
+                ? Genres(1, AllRows, request.Search, request.Show).Value!.Items.Select(r => r.Artist).ToList()
+                : IgnoredRows(request.Search).Where(r => r.Kind == "Genre").Select(r => r.Name).ToList();
             SkipGenres(artists, request.Skipped);
+            ForgetNeeds([], request.Skipped ? artists : []);
             return artists.Count;
         }
 
         return BadRequest("Kind must be AlbumArtist or Genre.");
     }
 
+    /// <summary>One page of everything ignored: renames and artists' genres, by name.</summary>
+    [HttpGet("Ignored")]
+    public ActionResult<ReviewPage<IgnoredItem>> Ignored(int page = 1, int pageSize = 20, string? search = null) =>
+        Page(new ReviewFile<IgnoredItem> { Items = IgnoredRows(search) }, page, pageSize, _ => true);
+
+    // From the settings, not the last run's lists, so a row can be restored even when no list has it any more.
+    private static List<IgnoredItem> IgnoredRows(string? search) =>
+    [
+        .. Config.SkippedAlbumArtistRenames.Select(r => new IgnoredItem { Kind = "AlbumArtist", Name = r.From, To = r.To })
+            .Concat(Config.SkippedGenreArtists.Select(a => new IgnoredItem { Kind = "Genre", Name = a }))
+            .Where(i => Matches(search, i.Name) || Matches(search, i.To))
+            .OrderBy(i => i.Name, StringComparer.OrdinalIgnoreCase).ThenBy(i => i.Kind, StringComparer.Ordinal),
+    ];
+
     /// <summary>One page of manual rules, in the order they are written.</summary>
     [HttpGet("Rules")]
     public ActionResult<ReviewPage<ManualRule>> Rules(int page = 1, int pageSize = 20, string? search = null)
     {
         var file = new ReviewFile<ManualRule> { Items = RuleText.List(Config.ManualAliases) };
-        var result = Page(file, page, pageSize, _ => false,
+        var result = Page(file, page, pageSize,
             r => Matches(search, r.Variant) || Matches(search, r.Canonical));
         result.Generated = null;
         return result;
@@ -216,7 +253,13 @@ public class TaggerFinController : ControllerBase
     {
         try
         {
-            Settings.Change(c => c.ManualAliases = RuleText.Upsert(c.ManualAliases, request.Variant, request.Canonical, request.Replacing));
+            Settings.Change(c =>
+            {
+                c.ManualAliases = RuleText.Upsert(c.ManualAliases, request.Variant, request.Canonical, request.Replacing);
+                // Asking for a rename by rule ends ignoring that same rename.
+                var variant = NameNormalizer.Key(request.Variant);
+                c.SkippedAlbumArtistRenames = [.. c.SkippedAlbumArtistRenames.Where(r => r.To != request.Canonical.Trim() || NameNormalizer.Key(r.From) != variant)];
+            });
         }
         catch (ArgumentException ex)
         {
@@ -439,20 +482,27 @@ public class TaggerFinController : ControllerBase
 
         var genres = (request.Genres ?? []).Select(g => g?.Trim() ?? string.Empty).Where(g => g.Length > 0)
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        Settings.Change(c => c.GenreOverrides =
-        [
-            .. c.GenreOverrides.Where(o => !string.Equals(o.Artist, request.Artist, StringComparison.OrdinalIgnoreCase)),
-            .. genres.Count > 0 ? new[] { new GenreOverride { Artist = request.Artist, Genres = genres } } : [],
-        ]);
+        Settings.Change(c =>
+        {
+            c.GenreOverrides =
+            [
+                .. c.GenreOverrides.Where(o => !string.Equals(o.Artist, request.Artist, StringComparison.OrdinalIgnoreCase)),
+                .. genres.Count > 0 ? new[] { new GenreOverride { Artist = request.Artist, Genres = genres } } : [],
+            ];
+            // Choosing genres for an ignored artist means they are wanted after all.
+            if (genres.Count > 0)
+            {
+                c.SkippedGenreArtists = [.. c.SkippedGenreArtists.Where(a => !string.Equals(a, request.Artist, StringComparison.OrdinalIgnoreCase))];
+            }
+        });
         return NoContent();
     }
 
-    /// <summary>Starts a run in the background. Poll <c>Status</c> for progress.</summary>
+    /// <summary>Puts a run in the queue and returns its job. <c>Tags/Status</c> lists the jobs.</summary>
     [HttpPost("Run")]
     [ProducesResponseType(StatusCodes.Status202Accepted)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status409Conflict)]
-    public ActionResult<RunStatus> Run([FromBody] RunRequest request)
+    public ActionResult<TagJob> Run([FromBody] RunRequest request)
     {
         if (!Enum.TryParse<RunScope>(request.Scope, ignoreCase: true, out var scope))
         {
@@ -483,15 +533,10 @@ public class TaggerFinController : ControllerBase
             only = new RunFilter(null, null, null, Artists: artists);
         }
 
-        if (!_unifier.StartInBackground(scope, request.Apply, only))
-        {
-            return Conflict(_unifier.Status);
-        }
-
-        return Accepted(_unifier.Status);
+        return Accepted(_unifier.Queue(scope, request.Apply, only));
     }
 
-    /// <summary>The state of Write tags: whether it is on, the tag library, and what is running, waiting and just finished.</summary>
+    /// <summary>Whether Write tags is on, the tag library, and every job that is running, waiting or just finished.</summary>
     [HttpGet("Tags/Status")]
     public ActionResult<object> TagStatus() => new
     {
@@ -499,7 +544,7 @@ public class TaggerFinController : ControllerBase
         Library = FileTagger.LibraryVersion(),
         MaxAlbums = FileTagger.MaxAlbumsPerBatch,
         Config.TagBackupDays,
-        Jobs = _tagger.Jobs(),
+        Jobs = (List<TagJob>)[.. _unifier.Jobs(), .. _tagger.Jobs()],
     };
 
     /// <summary>What TaggerFin did, newest first.</summary>
@@ -507,11 +552,11 @@ public class TaggerFinController : ControllerBase
     public ActionResult<List<LogEntry>> Log([FromServices] ActionLog log, [FromQuery] int limit = 50) =>
         log.Latest(Math.Clamp(limit, 1, ActionLog.Kept));
 
-    /// <summary>Takes a waiting job out of the queue, or stops a scan. A write that started is never cut short.</summary>
+    /// <summary>Takes a waiting job out of the queue, or stops a scan or preview. Changes that started are never cut short.</summary>
     [HttpPost("Tags/Cancel")]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public ActionResult CancelTagJob([FromQuery] string id) =>
-        _tagger.Cancel(id) ? NoContent() : Conflict("That job already finished, or can't be stopped.");
+        _unifier.Cancel(id) || _tagger.Cancel(id) ? NoContent() : Conflict("That job already finished, or can't be stopped.");
 
     /// <summary>Turns Write tags on or off.</summary>
     [HttpPost("Tags/Enable")]
@@ -583,7 +628,7 @@ public class TaggerFinController : ControllerBase
     private ReviewPage<TagAlbum> BuildTagAlbums(string process, int page, int pageSize, string? search, string show, TagFilter filter)
     {
         var file = new ReviewFile<TagAlbum> { Items = TagAlbumItems(process) };
-        var result = Page(file, page, pageSize is 10 or 20 or 50 or 100 ? pageSize : 50, _ => false,
+        var result = Page(file, page, pageSize is 10 or 20 or 50 or 100 ? pageSize : 50,
             a => InView(a, search, show) && filter.Matches(a));
         result.Generated = null;
         return result;
@@ -628,21 +673,15 @@ public class TaggerFinController : ControllerBase
 
     /// <summary>
     /// Merges look-alikes: a manual rule per other spelling (so later runs and new albums follow it),
-    /// un-skips those renames, and applies just them now (journalled, so Undo works).
+    /// stops ignoring those renames, and queues applying just them (journalled, so Undo works).
     /// </summary>
     [HttpPost("LookAlikes/Merge")]
-    [ProducesResponseType(StatusCodes.Status409Conflict)]
-    public ActionResult<RunStatus> Merge([FromBody] MergeRequest request)
+    public ActionResult<TagJob> Merge([FromBody] MergeRequest request)
     {
         var others = request.Others.Where(o => !string.IsNullOrWhiteSpace(o) && o != request.Keep).Distinct(StringComparer.Ordinal).ToList();
         if (string.IsNullOrWhiteSpace(request.Keep) || others.Count == 0)
         {
             return BadRequest("Name the spelling to keep and at least one other.");
-        }
-
-        if (_unifier.Status.Running)
-        {
-            return Conflict("A run is going. Merge again when it finishes.");
         }
 
         try
@@ -660,9 +699,7 @@ public class TaggerFinController : ControllerBase
         }
 
         var only = new RunFilter(null, request.Keep, null, Froms: others.ToHashSet(StringComparer.Ordinal));
-        return _unifier.StartInBackground(RunScope.AlbumArtists, true, only)
-            ? Accepted(_unifier.Status)
-            : Conflict("A run is going. The rules are saved; merge again when it finishes.");
+        return Accepted(_unifier.Queue(RunScope.AlbumArtists, true, only));
     }
 
     /// <summary>Starts a read-only scan of every file's tags against Jellyfin and album.nfo.</summary>
@@ -789,15 +826,8 @@ public class TaggerFinController : ControllerBase
 
     private static ReviewFile<T>? Read<T>(string path) => SafeFile.ReadJson<ReviewFile<T>>(path);
 
-    private static bool Show(string show, bool skipped) => show switch
-    {
-        "skipped" => skipped,
-        "active" => !skipped,
-        _ => true,
-    };
-
     private static ReviewPage<T> Page<T>(
-        ReviewFile<T>? file, int page, int pageSize, Func<T, bool> isSkipped, Func<T, bool> matches)
+        ReviewFile<T>? file, int page, int pageSize, Func<T, bool> matches)
     {
         if (pageSize != AllRows && !PageSizes.Contains(pageSize))
         {
@@ -813,7 +843,6 @@ public class TaggerFinController : ControllerBase
             Generated = file?.Generated,
             Applied = file?.Applied ?? false,
             Total = filtered.Count,
-            TotalSkipped = all.Count(isSkipped),
             Page = page,
             PageSize = pageSize,
             Pages = pages,

@@ -91,11 +91,11 @@ the artist's English alias instead (`Joe Hisaishi`). (Setting *Prefer English na
 
 ## Install
 
-1. Build it (see [Build from source](#build-from-source)), or take the folder `dist/TaggerFin_1.8.0.0`.
+1. Build it (see [Build from source](#build-from-source)), or take the folder `dist/TaggerFin_1.9.0.0`.
 2. Copy that folder into Jellyfin's `plugins` folder:
 
    ```bash
-   cp -r "dist/TaggerFin_1.8.0.0" /path/to/jellyfin/config/plugins/
+   cp -r "dist/TaggerFin_1.9.0.0" /path/to/jellyfin/config/plugins/
    ```
 
    When upgrading, remove the older `TaggerFin_*` folder so only one version is there.
@@ -105,7 +105,7 @@ the artist's English alias instead (`Joe Hisaishi`). (Setting *Prefer English na
    old `Artist Unify_*` or `TaggerBrainz_*` folder, and copy its data folder
    (`plugins/Jellyfin.Plugin.ArtistUnify/` or `plugins/Jellyfin.Plugin.TaggerBrainz/`) to
    `plugins/Jellyfin.Plugin.TaggerFin/`, and its settings file in `plugins/configurations/` to
-   `Jellyfin.Plugin.TaggerFin.xml`. That keeps your rules, skips, caches, journals and NFO backups
+   `Jellyfin.Plugin.TaggerFin.xml`. That keeps your rules, ignored changes, caches, journals and NFO backups
    (so Undo still reaches old runs). The plugin ID is unchanged.
 4. Check it loaded: **Dashboard › Plugins › My Plugins** lists *TaggerFin*, and
    Jellyfin's log shows `Loaded plugin: "TaggerFin"`.
@@ -115,12 +115,12 @@ the artist's English alias instead (`Joe Hisaishi`). (Setting *Prefer English na
 1. Open **Dashboard › Plugins › My Plugins › TaggerFin**. It opens on **Unify**; go to **Album artists** there.
 2. Press **Preview**. Nothing changes; the plugin works out the renames. The first preview is slow
    (see [MusicBrainz and speed](#musicbrainz-and-speed)); progress shows at the top of the page.
-3. Go through the list. Every rename is ticked; **untick** the ones you don't want. Use the search box
-   and the *All / Ticked / Unticked* filter to find things.
+3. Go through the list and press **Ignore** on the renames you don't want. They move to **Ignored**.
+   Use the search box to find things.
 4. For a different name than MusicBrainz's, press **Custom name…** on that row and type the name you
    want, or press **Keep old spelling**. That saves a [manual rule](#manual-rules) and adds its renames
-   to the list, ticked.
-5. Press **Apply**. That renames album artists in Jellyfin, except the skipped ones.
+   to the list.
+5. Press **Apply**. That renames album artists in Jellyfin, except the ignored ones.
 6. Optionally do the same under **Unify › Genres**. Press **Choose genres…** on an artist to pick their
    genres from those already on their albums.
 7. Untick **Dry run** under **Settings** if you want the automatic runs after each library scan
@@ -135,7 +135,7 @@ above them all, with a progress bar.
 
 ### Unify
 
-Changes names and genres in Jellyfin. It has four parts; a number in brackets says how much there is to do.
+Changes names and genres in Jellyfin. It has five parts; a number in brackets says how much there is to do.
 
 #### Overview
 
@@ -160,7 +160,7 @@ under Write tags is refreshed for those albums without a full file scan.
 Three views let you work in batches: **Not done** (no genres chosen,
 but the artist page or mapping would change something), **Chosen, not applied** (you chose genres
 and some albums don't have them yet) and **Applied** (chosen, and every album has them), plus *All
-artists* and *Unticked*. **Apply in a view applies only the artists in it** (and in your search).
+artists*. **Apply in a view applies only the artists in it** (and in your search).
 Each row is one album artist, with the genres their albums and songs would get (from your genre rule,
 marked *Your choice*, or else from the artist's Jellyfin page), the genres on their albums now with
 how many albums have each, and how many albums and songs would change. **Choose genres…** opens a list of
@@ -189,8 +189,14 @@ although they look like one: *same* (equal apart from case, accents, punctuation
 or two apart in names of six letters or more, such as *Sabaton* / *Sabbaton*; check these, they can be
 different artists; names differing only in a digit, like *blink-182* / *blink-183*, are not paired).
 Each shows its album counts; **Merge into this** (after a confirm) does the whole merge: it saves the manual rules
-that turn the other spellings into that one (so new albums follow), re-ticks those renames if you had
-unticked them, and applies just those renames now, NFO files included. Undo can put it back.
+that turn the other spellings into that one (so new albums follow), restores those renames if you had
+ignored them, and applies just those renames now, NFO files included. Undo can put it back.
+
+#### Ignored
+
+Everything you pressed **Ignore** on: renames, and artists whose genres are left alone. Every run leaves
+these as they are, and they don't count as needing unify. **Restore** puts one back in its list. Saving a
+rule for the same rename, or choosing genres for the artist, restores it too.
 
 #### Working with the lists
 
@@ -201,10 +207,10 @@ Both lists (*Album artists* and *Genres*) work the same way:
   another spelling join an existing one (pick `(hed) p.e.` for `(hed) Planet Earth`), and the name box
   suggests every album artist as you type. **Save rule** saves what you typed; **Keep old spelling**
   saves a rule that keeps the name as it is. Either way a preview runs straight after, so the list
-  shows the rule's renames, ticked (renames from rules show *Manual*); press *Apply* to make them.
-- **Apply** boxes start ticked. Unticking one is saved at once, and every later run, manual or
-  automatic, leaves that rename (or that artist's genres) alone. Tick it again to let it apply.
-  Unticked rows stay in the list, struck through.
+  shows the rule's renames (they show *Manual*); press *Apply* to make them.
+- **Ignore** moves a row to *Ignored*. That is saved at once, and every later run, manual or automatic,
+  leaves that rename (or that artist's genres) alone. **Ignore all** does it for every row in the list
+  that matches your search, on every page.
 - **Preview** reruns that list's part in dry-run mode and refreshes the list. **Apply** runs it for
   real, after asking. Each list's runs cover only that list: *Apply* on *Album artists* never touches
   genres, and *Apply* on *Genres* never renames anyone.
@@ -242,7 +248,7 @@ and, for writes, every album. It keeps the last 500 or so.
 |---|---|---|
 | **Dry run** | on | Only writes a report and a list of planned changes. Nothing in the library changes. |
 | **Run after every library scan** | on | Runs at the end of each library scan. A scan reads the files' tags back in and would bring old spellings back; this re-applies the names. With dry run on, it refreshes the report (and applies to new albums, below). |
-| **Apply to new albums automatically** | on | After each library scan, albums Jellyfin added since the previous scan (and their songs) get your rules, unticked skips and genre rules straight away, even with dry run on. Existing albums still change only when you press Apply. These changes get their own journal (`run-…-newalbums.json`), so Undo can take back just them. The first scan after installing only sets the starting point. |
+| **Apply to new albums automatically** | on | After each library scan, albums Jellyfin added since the previous scan (and their songs) get your rules and genre rules, minus what you ignored, straight away, even with dry run on. Existing albums still change only when you press Apply. These changes get their own journal (`run-…-newalbums.json`), so Undo can take back just them. The first scan after installing only sets the starting point. |
 | **Scan new music files when they are added** | on | Finds which new albums need unify and which need tags (changes nothing), about two minutes after the last song is added. See [When it runs](#when-it-runs). |
 | **Update album.nfo files** | on | When a run changes an album, its existing `album.nfo` gets the new `<albumartist>` (and `<genre>`) lines. The old file is copied to `nfo-backups/` first, and Undo puts it back. |
 
@@ -356,7 +362,7 @@ grunge, alternative => +Rock
   genres you type, using the unsaved text.
 - **Save** checks every line (bad ones are refused and marked red) and runs a Genres preview, so
   *Unify › Genres* lists what the mapping changes, ticked. Press **Apply** there (all, or per row), or
-  untick artists you don't want. New albums get the mapping automatically after each scan.
+  ignore artists you don't want. New albums get the mapping automatically after each scan.
 - **In *Choose genres…*,** ticking a genre the mapping covers adds the mapped genre to the same list,
   ticked and marked *from rule* (tick *Melodic Death Metal* and *Metal* appears). Untick it if you
   don't want it. What you save there is final: the mapping is not applied again on top.
@@ -417,7 +423,13 @@ finishes its batch. Restarting Jellyfin empties the queue.
    written yet); also *Not written yet*, *Not scanned yet*, *Files already match* and *Written before*.
    **Filters** opens a menu beside the search: tick album artists, genres, decades, the fields that
    differ and the state of `album.nfo`. Ticks in one group widen it, and every group you use must match.
+   *Select all* ticks a whole group, so you can untick what you don't want (untick *Metal* to see every album
+   that isn't Metal). *None* clears it and *Invert* swaps what is ticked. With something typed in a group's
+   search box, *Select all* and *None* take just what it finds.
    *Files differ in* and *album.nfo* only know albums read so far.
+   **Find…** on an album searches for its metadata, or its songs' lyrics, with the providers Jellyfin has set up.
+   *Use this* saves the result in Jellyfin, like Jellyfin's own *Identify* and lyrics search. *Undo last
+   TaggerFin run* doesn't cover it.
 2. **Preview**: every file that would change, with each field's value in the file (red) and in
    Jellyfin (green). Files that already match are skipped. A field Jellyfin has no value for is never
    written, so no tag is ever blanked. Genres that are obviously bad in Jellyfin (several joined into one with `;` or `|`,
@@ -532,7 +544,9 @@ and like it changes nothing. It runs:
 
 It waits for a library scan or TaggerFin run to finish first.
 
-Only one run happens at a time; a run that starts while another is going is skipped.
+Only one run happens at a time. Each *Preview* and *Apply* you press waits in line, and shows at the top of the
+page until it is done; you can cancel one that is waiting, and stop a preview. An automatic run waits its turn too.
+Restarting Jellyfin empties the line.
 
 ## MusicBrainz and speed
 
@@ -567,7 +581,7 @@ config folder:
 | `tag-scan.json` | The last *Scan* result per album. Safe to delete. |
 | `discogs-artists.json` | Cached Discogs names. Safe to delete. |
 
-Settings, including the skip lists, are stored by Jellyfin in
+Settings, including what you ignored, are stored by Jellyfin in
 `config/plugins/configurations/Jellyfin.Plugin.TaggerFin.xml`.
 
 ## Troubleshooting
@@ -586,7 +600,7 @@ updated `album.nfo` keep the new name; for the rest, keep *Run after every libra
 the task again. (A manual refresh of one album doesn't
 trigger the plugin; the next scan or run fixes it.)
 
-**A rename is wrong.** Untick its *Apply* box, or press *Custom name…* and type the right name (or
+**A rename is wrong.** Press *Ignore* on it, or press *Custom name…* and type the right name (or
 *Keep old spelling*). To roll back a real run first, use *Undo*.
 
 **An artist still has two pages.** Pages for old spellings go away at the next library scan.
@@ -597,8 +611,8 @@ no matching name. A manual rule fixes either.
 rule applied to it, or *Artist page genres in automatic runs* is on. Turn it off,
 then run *Undo* to put the genres back.
 
-**A skipped rename still happened.** Skips apply from the next run. If a run was already going when you
-unticked it, run *Undo* and *Apply* again, or just tick it and let the next run leave it alone from then on.
+**An ignored rename still happened.** Ignoring counts from the next run. If a run was already going when you
+ignored it, run *Undo* and then *Apply* again.
 
 **Songs show several album artists ("Lady Gaga | Bradley Cooper").** Version 1.3 copied an album's
 whole album-artist list onto its songs. 1.4 copies only a single album artist. Run *Undo* on the 1.3
@@ -610,8 +624,8 @@ run, then *Apply* again.
 **Rules text won't save.** A line is not `old => new`, a note or blank, or two lines catch the same
 spellings. The red line numbers and the list under the editor say which.
 
-**"A run is already going."** Only one run happens at a time, including the automatic one after a
-library scan. Wait for the one at the top of the page to finish.
+**An Apply says "Waiting".** Only one run happens at a time, including the automatic one after a library
+scan. Yours starts when the ones before it are done; they are listed at the top of the page.
 
 ## Build from source
 
@@ -623,9 +637,9 @@ Needs only podman or docker; the build runs in Microsoft's .NET 10 SDK image.
 
 This runs the unit tests, then leaves:
 
-- `dist/TaggerFin_1.8.0.0/`: `Jellyfin.Plugin.TaggerFin.dll` and `meta.json`, ready to copy
+- `dist/TaggerFin_1.9.0.0/`: `Jellyfin.Plugin.TaggerFin.dll` and `meta.json`, ready to copy
   into Jellyfin's plugins folder;
-- `dist/taggerfin_1.8.0.0.zip`: the same, zipped.
+- `dist/taggerfin_1.9.0.0.zip`: the same, zipped.
 
 To bump the version, change it in `build.sh` and in the `.csproj` (`AssemblyVersion`, `FileVersion`).
 
@@ -645,10 +659,12 @@ policy). You can use it with an admin API key too:
 
 | Request | Does |
 |---|---|
-| `GET /TaggerFin/Review/AlbumArtists?page=1&pageSize=20&search=&show=all` | One page of proposed renames. `show` is `all`, `active` or `skipped`. |
-| `GET /TaggerFin/Review/Genres?…` | Same, for genres. |
-| `POST /TaggerFin/Skip` | `{"Kind":"AlbumArtist","From":"…","To":"…","Skipped":true}` or `{"Kind":"Genre","Artist":"…","Skipped":true}` |
-| `POST /TaggerFin/Run` | `{"Scope":"AlbumArtists"\|"Genres"\|"Automatic"\|"NfoFiles","Apply":false}`; 409 if a run is going |
+| `GET /TaggerFin/Review/AlbumArtists?page=1&pageSize=20&search=` | One page of proposed renames, without the ignored ones |
+| `GET /TaggerFin/Review/Genres?…` | Same, for genres; `show` is `all`, `notdone`, `pending`, `applied`, `chosen` or `changes` |
+| `GET /TaggerFin/Ignored?page=1&pageSize=20&search=` | One page of everything ignored |
+| `POST /TaggerFin/Skip` | `{"Kind":"AlbumArtist","From":"…","To":"…","Skipped":true}` or `{"Kind":"Genre","Artist":"…","Skipped":true}` ignores a row; `false` restores it |
+| `POST /TaggerFin/SkipAll` | `{"Kind":"Genre","Skipped":true,"Search":"","Show":"notdone"}` ignores every matching row; `false` restores every matching ignored one |
+| `POST /TaggerFin/Run` | `{"Scope":"AlbumArtists"\|"Genres"\|"Automatic"\|"NfoFiles","Apply":false}` puts a run in the queue and returns its job |
 | `GET /TaggerFin/Status` | Whether a run is going, its progress and its result |
 | `GET /TaggerFin/Rules?page=1&pageSize=20&search=` | One page of manual rules |
 | `POST /TaggerFin/Rules` | `{"Variant":"Tarja Turunen","Canonical":"Tarja Turunen","Replacing":null}` adds or replaces a rule; `Replacing` is the old left side when editing |
@@ -664,11 +680,11 @@ policy). You can use it with an admin API key too:
 | `POST /TaggerFin/Tags/Scan`, `GET …/Tags/ScanSummary` | Scan (changes nothing) and its totals |
 | `GET /TaggerFin/Tags/Albums?process=NamesGenres&show=needs` | The Write tags picker (`unify`, `needs`, `new`, `unscanned`, `insync`, `written`) |
 | `POST /TaggerFin/Tags/Preview`, `POST …/Tags/Write` | `{"Process":"Other","Fields":["Cover"],"AlbumIds":[…],"Confirm":"WRITE"}`; Write needs writing on and `Confirm` |
-| `GET /TaggerFin/Tags/Status`, `POST …/Tags/Cancel?id=…` | What is running, waiting and just finished; taking a waiting job out or stopping a scan |
+| `GET /TaggerFin/Tags/Status`, `POST …/Tags/Cancel?id=…` | What is running, waiting and just finished; taking a waiting job out, or stopping a scan or preview |
 | `GET /TaggerFin/Log?limit=50` | The action log, newest first |
 | `GET /TaggerFin/Tags/Batches`, `POST …/Tags/Undo?batch=…` | Kept batches, and putting one back |
 | `POST /TaggerFin/Tags/Purge?batch=…` | Delete a batch's backups (no `batch`: every batch's); no Undo after |
-| `POST /TaggerFin/LookAlikes/Merge` | `{"Keep":"Aim To Head","Others":["Aim to Head"]}`: rules, re-tick, apply those renames |
+| `POST /TaggerFin/LookAlikes/Merge` | `{"Keep":"Aim To Head","Others":["Aim to Head"]}`: rules, restore, apply those renames |
 | `POST /TaggerFin/GenreChoice` | `{"Artist":"Arch Enemy","Genres":["Melodic Death Metal"]}`; an empty list removes the rule |
 
 ## Project layout

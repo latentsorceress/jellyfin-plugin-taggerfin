@@ -54,9 +54,6 @@ public sealed class AlbumArtistReviewItem
 
     /// <summary>Album and song credits with this spelling.</summary>
     public int Credits { get; set; }
-
-    /// <summary>Filled in when the list is served, from the current settings.</summary>
-    public bool Skipped { get; set; }
 }
 
 /// <summary>One genre and how many of an artist's albums have it now.</summary>
@@ -113,8 +110,6 @@ public sealed class GenreReviewItem
     /// <summary>MusicBrainz's two most-voted genres for the artist, mapped like any other; empty when it has none.</summary>
     public string[] TopGenres { get; set; } = [];
 
-    public bool Skipped { get; set; }
-
     public bool Overridden { get; set; }
 }
 
@@ -145,6 +140,9 @@ public sealed class RunStatus
     public DateTime? Finished { get; set; }
 
     public string? Message { get; set; }
+
+    /// <summary>True when the run is a job in the queue, which shows its own progress.</summary>
+    public bool FromQueue { get; set; }
 }
 
 /// <summary>Placeholder names that "Skip unknowns" keeps out of every change.</summary>

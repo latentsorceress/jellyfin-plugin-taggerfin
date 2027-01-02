@@ -4,13 +4,13 @@ using Jellyfin.Plugin.TaggerFin.Unify;
 
 namespace Jellyfin.Plugin.TaggerFin.Api;
 
-/// <summary>Ticks or unticks every row of a review list that matches its search and filter.</summary>
+/// <summary>Ignores every row of a review list that matches its search and filter, or restores ignored ones.</summary>
 public sealed class SkipAllRequest
 {
     /// <summary>"AlbumArtist" or "Genre".</summary>
     public string Kind { get; set; } = string.Empty;
 
-    /// <summary>True unticks (skips) them all; false ticks them all.</summary>
+    /// <summary>True ignores them all; false restores them.</summary>
     public bool Skipped { get; set; }
 
     public string? Search { get; set; }
@@ -18,7 +18,7 @@ public sealed class SkipAllRequest
     public string Show { get; set; } = "all";
 }
 
-/// <summary>Request to skip or un-skip one row of a review list.</summary>
+/// <summary>Request to ignore or restore one row of a review list.</summary>
 public sealed class SkipRequest
 {
     /// <summary>"AlbumArtist" or "Genre".</summary>
@@ -136,12 +136,17 @@ public sealed class TagFilter
     /// <summary>"matches", "differs" or "none".</summary>
     public List<string> Nfo { get; set; } = [];
 
+    /// <summary>Groups (by property name) where every value is wanted except the ones listed.</summary>
+    public List<string> Except { get; set; } = [];
+
     public bool Matches(TagAlbum a) =>
-        (Artists.Count == 0 || Artists.Contains(a.AlbumArtist, StringComparer.OrdinalIgnoreCase))
-        && (Genres.Count == 0 || a.Genres.Any(g => Genres.Contains(g, StringComparer.OrdinalIgnoreCase)))
-        && (Decades.Count == 0 || Decades.Contains(a.Decade))
-        && (Fields.Count == 0 || a.DifferIn.Any(Fields.Contains))
-        && (Nfo.Count == 0 || (a.Nfo is not null && Nfo.Contains(a.Nfo)));
+        Passes(nameof(Artists), Artists.Count, Artists.Contains(a.AlbumArtist, StringComparer.OrdinalIgnoreCase))
+        && Passes(nameof(Genres), Genres.Count, a.Genres.Any(g => Genres.Contains(g, StringComparer.OrdinalIgnoreCase)))
+        && Passes(nameof(Decades), Decades.Count, Decades.Contains(a.Decade))
+        && Passes(nameof(Fields), Fields.Count, a.DifferIn.Any(Fields.Contains))
+        && Passes(nameof(Nfo), Nfo.Count, a.Nfo is not null && Nfo.Contains(a.Nfo));
+
+    private bool Passes(string group, int listed, bool hasOne) => listed == 0 || hasOne != Except.Contains(group);
 
     /// <summary>Reads the menu's JSON; null when it is not valid.</summary>
     public static TagFilter? Parse(string? json)
@@ -153,7 +158,7 @@ public sealed class TagFilter
 
         try
         {
-            return JsonSerializer.Deserialize<TagFilter>(json) is { Artists: not null, Genres: not null, Decades: not null, Fields: not null, Nfo: not null } filter
+            return JsonSerializer.Deserialize<TagFilter>(json) is { Artists: not null, Genres: not null, Decades: not null, Fields: not null, Nfo: not null, Except: not null } filter
                 ? filter
                 : null;
         }
@@ -234,6 +239,19 @@ public sealed class RunRequest
     public string? Search { get; set; }
 }
 
+/// <summary>One change the user ignored.</summary>
+public sealed class IgnoredItem
+{
+    /// <summary>"AlbumArtist" (a rename) or "Genre" (an artist's genres).</summary>
+    public string Kind { get; set; } = string.Empty;
+
+    /// <summary>The old spelling, or the album artist whose genres are left alone.</summary>
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>The name a rename would have given; null for genres.</summary>
+    public string? To { get; set; }
+}
+
 /// <summary>One page of a review list.</summary>
 public sealed class ReviewPage<T>
 {
@@ -242,8 +260,6 @@ public sealed class ReviewPage<T>
     public bool Applied { get; set; }
 
     public int Total { get; set; }
-
-    public int TotalSkipped { get; set; }
 
     public int Page { get; set; }
 
