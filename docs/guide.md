@@ -91,11 +91,11 @@ the artist's English alias instead (`Joe Hisaishi`). (Setting *Prefer English na
 
 ## Install
 
-1. Build it (see [Build from source](#build-from-source)), or take the folder `dist/TaggerFin_1.7.0.0`.
+1. Build it (see [Build from source](#build-from-source)), or take the folder `dist/TaggerFin_1.7.1.0`.
 2. Copy that folder into Jellyfin's `plugins` folder:
 
    ```bash
-   cp -r "dist/TaggerFin_1.7.0.0" /path/to/jellyfin/config/plugins/
+   cp -r "dist/TaggerFin_1.7.1.0" /path/to/jellyfin/config/plugins/
    ```
 
    When upgrading, remove the older `TaggerFin_*` folder so only one version is there.
@@ -347,7 +347,8 @@ only cover albums read so far. Preview also works with writing off; only Write n
 **Two processes**, chosen at the top, tracked separately:
 
 - **Album artist & genres**: exactly those two fields.
-- **Other fields**: a separate batch for when Jellyfin has better data than the files. Tick the fields:
+- **Other fields**: a separate batch for when Jellyfin has better data than the files. Every field
+  is ticked to begin with; untick any you don't want, or use *Select all* to tick or clear them together:
   *Artist* (the performers, "feat." credits and all), *Cover art* (Jellyfin's album image, as the front
   cover; other pictures are kept), *Album title*, *Track title*, *Year*, *Track & disc numbers*.
 
@@ -550,9 +551,9 @@ Needs only podman or docker; the build runs in Microsoft's .NET 10 SDK image.
 
 This runs the unit tests, then leaves:
 
-- `dist/TaggerFin_1.7.0.0/`: `Jellyfin.Plugin.TaggerFin.dll` and `meta.json`, ready to copy
+- `dist/TaggerFin_1.7.1.0/`: `Jellyfin.Plugin.TaggerFin.dll` and `meta.json`, ready to copy
   into Jellyfin's plugins folder;
-- `dist/taggerfin_1.7.0.0.zip`: the same, zipped.
+- `dist/taggerfin_1.7.1.0.zip`: the same, zipped.
 
 To bump the version, change it in `build.sh` and in the `.csproj` (`AssemblyVersion`, `FileVersion`).
 

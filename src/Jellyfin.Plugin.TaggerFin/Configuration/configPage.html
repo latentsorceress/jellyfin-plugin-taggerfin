@@ -328,12 +328,13 @@ grunge, alternative =&gt; +Rock</pre>
                     </div>
                     <p class="au-muted au-processhelp"></p>
                     <div class="au-bar au-otherfields" style="display:none">
-                        <label><input type="checkbox" value="Artists" /> Artist (performers, feat.)</label>
-                        <label><input type="checkbox" value="Cover" /> Cover art</label>
-                        <label><input type="checkbox" value="Album" /> Album title</label>
-                        <label><input type="checkbox" value="Title" /> Track title</label>
-                        <label><input type="checkbox" value="Year" /> Year</label>
-                        <label><input type="checkbox" value="Numbers" /> Track &amp; disc numbers</label>
+                        <label><input type="checkbox" id="AuTagAllFields" checked /> <b>Select all</b></label>
+                        <label><input type="checkbox" value="Artists" checked /> Artist (performers, feat.)</label>
+                        <label><input type="checkbox" value="Cover" checked /> Cover art</label>
+                        <label><input type="checkbox" value="Album" checked /> Album title</label>
+                        <label><input type="checkbox" value="Title" checked /> Track title</label>
+                        <label><input type="checkbox" value="Year" checked /> Year</label>
+                        <label><input type="checkbox" value="Numbers" checked /> Track &amp; disc numbers</label>
                     </div>
 
                     <h3 style="margin-bottom:.3em">1. Pick albums</h3>
@@ -1338,12 +1339,14 @@ hed pe =&gt; (hed) p.e.</pre>
                 filter: { Artists: [], Genres: [], Decades: [], Fields: [], Nfo: [] }, options: {} };
             var processHelp = {
                 NamesGenres: 'Writes each song\'s album artist and genres, as Jellyfin has them now, into the file. Nothing else.',
-                Other: 'A separate batch for other fields, when Jellyfin has better data than the files: tick the fields to write. Albums written here are tracked apart from Album artist & genres.'
+                Other: 'A separate batch for other fields, when Jellyfin has better data than the files: untick any field you don\'t want to write. Albums written here are tracked apart from Album artist & genres.'
             };
+
+            function fieldBoxes() { return Array.prototype.slice.call(page.querySelectorAll('.au-otherfields input[value]')); }
 
             function tagFields() {
                 return tags.process === 'NamesGenres' ? ['AlbumArtists', 'Genres']
-                    : Array.prototype.filter.call(page.querySelectorAll('.au-otherfields input'), function (b) { return b.checked; }).map(function (b) { return b.value; });
+                    : fieldBoxes().filter(function (b) { return b.checked; }).map(function (b) { return b.value; });
             }
 
             function pickedIds() { return Object.keys(tags.picked); }
@@ -1671,7 +1674,19 @@ hed pe =&gt; (hed) p.e.</pre>
                 });
             });
             page.querySelector('.au-processhelp').textContent = processHelp.NamesGenres;
-            page.querySelectorAll('.au-otherfields input').forEach(function (b) { b.addEventListener('change', updatePicked); });
+            function showAllFields() {
+                var on = fieldBoxes().filter(function (b) { return b.checked; }).length, all = el('AuTagAllFields');
+                all.checked = on === fieldBoxes().length;
+                all.indeterminate = on > 0 && !all.checked;
+            }
+            fieldBoxes().forEach(function (b) { b.addEventListener('change', function () { showAllFields(); updatePicked(); }); });
+            el('AuTagAllFields').addEventListener('change', function () {
+                var on = this.checked;
+                fieldBoxes().forEach(function (b) { b.checked = on; });
+                showAllFields();
+                updatePicked();
+            });
+            showAllFields();
             (function () {
                 var t = null;
                 el('AuTagSearch').addEventListener('input', function () { clearTimeout(t); t = setTimeout(function () { tags.page = 1; loadTagAlbums(); refreshFilters(); }, 300); });

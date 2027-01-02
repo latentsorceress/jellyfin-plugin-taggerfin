@@ -54,7 +54,7 @@ It starts in preview mode: you see every change before anything happens, and you
 | Albums you add later | Your rules are applied after each library scan. You can turn this off. |
 | Existing `album.nfo` files | Their album artist and genre lines only. You can turn this off. |
 | Music files | Only if you turn on **Write tags** |
-| The artist credit on songs | Only if you tick *Artist* under **Write tags › Other fields** |
+| The artist credit on songs | Only if you write **Write tags › Other fields** with *Artist* ticked (it is by default) |
 
 ## Install
 
