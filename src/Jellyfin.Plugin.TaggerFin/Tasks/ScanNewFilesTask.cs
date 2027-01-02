@@ -16,9 +16,11 @@ public class ScanNewFilesTask : IScheduledTask
     private readonly FileTagger _tagger;
     private readonly TagUnifier _unifier;
     private readonly ILibraryManager _libraryManager;
+    private readonly AddedSongs _added;
 
-    public ScanNewFilesTask(FileTagger tagger, TagUnifier unifier, ILibraryManager libraryManager)
+    public ScanNewFilesTask(FileTagger tagger, TagUnifier unifier, ILibraryManager libraryManager, AddedSongs added)
     {
+        _added = added;
         _tagger = tagger;
         _unifier = unifier;
         _libraryManager = libraryManager;
@@ -29,7 +31,7 @@ public class ScanNewFilesTask : IScheduledTask
     public string Key => "TaggerFinScanNewFiles";
 
     public string Description =>
-        "Reads the tags of music files that are new or changed since TaggerFin last read them, for the Write tags tab. Changes nothing.";
+        "Reads the tags of music files that are new or changed, and finds which albums need unify and which need tags. Changes nothing.";
 
     public string Category => "Library";
 
@@ -41,7 +43,8 @@ public class ScanNewFilesTask : IScheduledTask
             await Task.Delay(BusyCheck, cancellationToken).ConfigureAwait(false);
         }
 
-        await _tagger.ScanNewAsync(progress, cancellationToken).ConfigureAwait(false);
+        // Started by added songs: just their albums. At night (or by hand): everything new or changed.
+        await _tagger.ScanNewAsync(_unifier.CheckAsync, _added.Take(), progress, cancellationToken).ConfigureAwait(false);
     }
 
     public IEnumerable<TaskTriggerInfo> GetDefaultTriggers() =>

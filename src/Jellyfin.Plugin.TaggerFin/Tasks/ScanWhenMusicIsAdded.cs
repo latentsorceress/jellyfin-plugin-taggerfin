@@ -7,6 +7,43 @@ using Microsoft.Extensions.Hosting;
 
 namespace Jellyfin.Plugin.TaggerFin.Tasks;
 
+/// <summary>Songs added since the last scan, so a scan started by them can look at just their albums.</summary>
+public sealed class AddedSongs
+{
+    private readonly object _lock = new();
+    private readonly HashSet<Guid> _songs = [];
+    private bool _due;
+
+    public void Add(Guid song)
+    {
+        lock (_lock)
+        {
+            _songs.Add(song);
+        }
+    }
+
+    /// <summary>The next scan is for the added songs only.</summary>
+    public void MarkDue()
+    {
+        lock (_lock)
+        {
+            _due = true;
+        }
+    }
+
+    /// <summary>Takes the added songs; null if the scan was started some other way, and so covers everything.</summary>
+    public IReadOnlyList<Guid>? Take()
+    {
+        lock (_lock)
+        {
+            IReadOnlyList<Guid>? songs = _due ? [.. _songs] : null;
+            _due = false;
+            _songs.Clear();
+            return songs;
+        }
+    }
+}
+
 /// <summary>
 /// Starts <see cref="ScanNewFilesTask"/> once songs have stopped arriving for a couple of minutes,
 /// so a whole album (or a big import) is one scan.
@@ -18,13 +55,15 @@ public sealed class ScanWhenMusicIsAdded : IHostedService, IDisposable
     private readonly ILibraryManager _libraryManager;
     private readonly ITaskManager _taskManager;
     private readonly FileTagger _tagger;
+    private readonly AddedSongs _added;
     private readonly Timer _timer;
 
-    public ScanWhenMusicIsAdded(ILibraryManager libraryManager, ITaskManager taskManager, FileTagger tagger)
+    public ScanWhenMusicIsAdded(ILibraryManager libraryManager, ITaskManager taskManager, FileTagger tagger, AddedSongs added)
     {
         _libraryManager = libraryManager;
         _taskManager = taskManager;
         _tagger = tagger;
+        _added = added;
         _timer = new Timer(_ => Start());
     }
 
@@ -49,19 +88,21 @@ public sealed class ScanWhenMusicIsAdded : IHostedService, IDisposable
         if (e.Item is Audio and not AudioBook && e.Item.ExtraType is null
             && Plugin.Instance?.Configuration.ScanAddedMusic == true)
         {
+            _added.Add(e.Item.Id);
             _timer.Change(Quiet, Timeout.InfiniteTimeSpan);
         }
     }
 
     private void Start()
     {
-        if (_tagger.IsScanning)
+        // While a library scan or another scan is going, more may still come: look again later.
+        if (_libraryManager.IsScanRunning || _tagger.IsScanning)
         {
-            // A scan already going may have passed the new albums: try again after it.
             _timer.Change(Quiet, Timeout.InfiniteTimeSpan);
             return;
         }
 
+        _added.MarkDue();
         _taskManager.QueueIfNotRunning<ScanNewFilesTask>();
     }
 }

@@ -319,8 +319,8 @@ grunge, alternative =&gt; +Rock</pre>
                 </div>
                     <h3 style="margin-bottom:.3em">Where things stand</h3>
                     <div class="au-bar">
-                        <button is="emby-button" type="button" id="AuTagScan" class="raised emby-button"><span>Scan files</span></button>
-                        <span class="au-muted">Reads every file's tags (changes nothing) and compares them with what Jellyfin has now, after your rules and applies, and with album.nfo.</span>
+                        <button is="emby-button" type="button" id="AuTagScan" class="raised emby-button"><span>Scan</span></button>
+                        <span class="au-muted">Changes nothing. Finds the albums that <b>need unify</b> (names or genres in Jellyfin that TaggerFin would fix) and those that <b>need tags</b> (files that differ from what Jellyfin has now). Unify first, then write tags.</span>
                     </div>
                     <div id="AuTagScanSummary" class="au-muted"></div>
 
@@ -358,6 +358,7 @@ grunge, alternative =&gt; +Rock</pre>
                         <button is="emby-button" type="button" id="AuTagFilter" class="raised emby-button" aria-expanded="false" aria-controls="AuTagFilterMenu"><span>Filters ▾</span></button>
                         <select id="AuTagShow">
                             <option value="new" selected>Not written yet (all)</option>
+                            <option value="unify">Needs unify</option>
                             <option value="needs">Needs tagging (scanned, files differ)</option>
                             <option value="unscanned">Not scanned yet</option>
                             <option value="insync">Files already match</option>
@@ -383,7 +384,7 @@ grunge, alternative =&gt; +Rock</pre>
                     </div>
                     <div id="AuTagFilterChips" class="au-filterchips"></div>
                     <div class="au-scroll"><table class="au-list au-wide">
-                        <thead><tr><th></th><th>Album artist</th><th>Album</th><th class="au-num">Year</th><th>Files vs Jellyfin</th><th>album.nfo</th><th></th></tr></thead>
+                        <thead><tr><th></th><th>Album artist</th><th>Album</th><th class="au-num">Year</th><th>Unify</th><th>Files vs Jellyfin</th><th>album.nfo</th><th></th></tr></thead>
                         <tbody id="AuTagAlbums"></tbody>
                     </table></div>
                     <div class="au-pager" id="AuTagPager"></div>
@@ -442,7 +443,7 @@ grunge, alternative =&gt; +Rock</pre>
                         <input id="ScanAddedMusic" type="checkbox" is="emby-checkbox" />
                         <span>Scan new music files when they are added</span>
                     </label>
-                    <div class="fieldDescription checkboxFieldDescription">Reads their tags (changes nothing) for the Write tags tab, about two minutes after the last song is added. New files are also scanned every night; change the time under Dashboard › Scheduled Tasks.</div>
+                    <div class="fieldDescription checkboxFieldDescription">Finds which need unify and which need tags (changes nothing), about two minutes after the last song is added. New files are also scanned every night; change the time under Dashboard › Scheduled Tasks.</div>
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label class="emby-checkbox-label">
@@ -1340,9 +1341,9 @@ hed pe =&gt; (hed) p.e.</pre>
             function setStatus(s) {
                 var el2 = el('TaggerFinStatus');
                 if (!s || (!s.Running && !s.Message)) { el2.textContent = ''; return; }
-                var what = { AlbumArtists: 'Album artists', Genres: 'Genres', Automatic: 'Automatic run', NfoFiles: 'NFO files' }[s.Scope] || s.Scope;
+                var what = { AlbumArtists: 'Album artists', Genres: 'Genres', Automatic: 'Automatic run', NfoFiles: 'NFO files', Check: 'Names and genres' }[s.Scope] || s.Scope;
                 if (!s.Running) { el2.textContent = what + ': ' + s.Message; return; }
-                el2.innerHTML = esc(what + ' ' + (s.Apply ? 'applying' : 'preview') + ' running: ' + Math.round(s.Progress || 0) + '%') + bar(s.Progress);
+                el2.innerHTML = esc(what + ' ' + (s.Scope === 'Check' ? 'check' : s.Apply ? 'applying' : 'preview') + ' running: ' + Math.round(s.Progress || 0) + '%') + bar(s.Progress);
             }
 
             function poll() {
@@ -1362,7 +1363,7 @@ hed pe =&gt; (hed) p.e.</pre>
 
             // ---- Write tags ------------------------------------------------------------------------
             var tags = { process: 'NamesGenres', page: 1, picked: {}, previewKey: null, max: 50, polling: null,
-                filter: { Artists: [], Genres: [], Decades: [], Fields: [], Nfo: [] }, options: {} };
+                filter: { Artists: [], Genres: [], Decades: [], Fields: [], Nfo: [] }, options: {}, unify: {} };
             var processHelp = {
                 NamesGenres: 'Writes each song\'s album artist and genres, as Jellyfin has them now, into the file. Nothing else.',
                 Other: 'A separate batch for other fields, when Jellyfin has better data than the files: untick any field you don\'t want to write. Albums written here are tracked apart from Album artist & genres.'
@@ -1473,24 +1474,27 @@ hed pe =&gt; (hed) p.e.</pre>
 
             function loadTagAlbums() {
                 var token = (tags.loadToken || 0) + 1; tags.loadToken = token;
-                el('AuTagAlbums').innerHTML = '<tr><td colspan="7" class="au-muted">Loading, and reading this page\'s files…</td></tr>';
+                el('AuTagAlbums').innerHTML = '<tr><td colspan="8" class="au-muted">Loading, and reading this page\'s files…</td></tr>';
                 return getJson('TaggerFin/Tags/Albums', {
                     process: tags.process, page: tags.page, pageSize: 20, search: el('AuTagSearch').value, show: el('AuTagShow').value, filter: JSON.stringify(tags.filter)
                 }).then(function (r) {
                     if (token !== tags.loadToken) { return; }
                     tags.page = r.Page;
                     tags.items = r.Items;
+                    r.Items.forEach(function (a) { tags.unify[a.Id] = !!(a.NeedsUnify && a.NeedsUnify.length); });
                     var written = el('AuTagShow').value === 'written';
                     el('AuTagAlbums').innerHTML = r.Items.map(function (a) {
                         return '<tr><td class="au-skipcell">' + (written ? '' : '<input type="checkbox" class="au-skip" data-id="' + a.Id + '"' + (tags.picked[a.Id] ? ' checked' : '') + ' />') + '</td>' +
                             '<td>' + esc(a.AlbumArtist) + '</td><td>' + esc(a.Name) + '</td><td class="au-num">' + (a.Year || '') + '</td>' +
+                            '<td>' + (!a.NeedsUnify ? '<span class="au-muted">not scanned</span>' : !a.NeedsUnify.length ? '<span class="au-ok">done</span>'
+                                : '<span class="au-flag">needs unify</span><div class="au-muted">' + esc(a.NeedsUnify.map(function (f) { return fieldNames[f]; }).join(', ')) + '</div>') + '</td>' +
                             '<td>' + (a.Differ == null ? '<span class="au-muted">not scanned</span>'
                                 : a.Differ === 0 ? '<span class="au-ok">all ' + a.Files + ' match</span>'
                                 : '<span class="au-flag">' + a.Differ + ' of ' + a.Files + ' differ</span><div class="au-muted">' + esc(a.DifferFields) + '</div>') + '</td>' +
                             '<td>' + ({ matches: '<span class="au-ok">matches</span>', differs: '<span class="au-flag">differs</span>', none: '<span class="au-muted">none</span>' }[a.Nfo] || '') + '</td>' +
                             '<td class="au-actions">' + (written ? '<span class="au-muted">written ' + new Date(a.Written).toLocaleString() + '</span> ' +
                                 '<button type="button" class="au-btn" data-forget="' + a.Id + '">Allow again</button>' : '') + '</td></tr>';
-                    }).join('') || '<tr><td colspan="7" class="au-muted">' + (el('AuTagShow').value === 'needs' ? 'Nothing scanned needs tagging. Browse Not written yet (each page is read as you go) or press Scan files.' : 'No albums here.') + '</td></tr>';
+                    }).join('') || '<tr><td colspan="8" class="au-muted">' + (el('AuTagShow').value === 'unify' ? 'No album needs unify, as of the last scan.' : el('AuTagShow').value === 'needs' ? 'Nothing scanned needs tagging. Browse Not written yet (each page is read as you go) or press Scan.' : 'No albums here.') + '</td></tr>';
                     el('AuTagAlbums').querySelectorAll('input[data-id]').forEach(function (b) {
                         b.addEventListener('change', function () {
                             var id = b.getAttribute('data-id');
@@ -1622,10 +1626,13 @@ hed pe =&gt; (hed) p.e.</pre>
 
             function loadScanSummary() {
                 return getJson('TaggerFin/Tags/ScanSummary').then(function (r) {
-                    if (!r.Albums) { el('AuTagScanSummary').textContent = 'No scan yet.'; return; }
+                    if (!r.Albums && !r.UnifyChecked) { el('AuTagScanSummary').textContent = 'No scan yet.'; return; }
                     var fields = Object.keys(r.ByField).filter(function (f) { return r.ByField[f] > 0; })
                         .map(function (f) { return fieldNames[f] + ' in ' + r.ByField[f]; }).join(', ');
-                    el('AuTagScanSummary').innerHTML = 'Last scan ' + new Date(r.Last).toLocaleString() + ', ' + r.Albums + ' albums. ' +
+                    el('AuTagScanSummary').innerHTML = '<p><b>Needs unify:</b> ' + (r.UnifyChecked
+                        ? '<b>' + r.NeedUnify + '</b> albums' + (r.NeedUnify ? ' (album artist in ' + r.UnifyAlbumArtists + ', genres in ' + r.UnifyGenres + '). Fix them on the Album artists and Genres tabs.' : '.') +
+                            ' Checked ' + esc(new Date(r.UnifyChecked).toLocaleString()) + '.'
+                        : 'not checked yet, press Scan.') + '</p><b>Needs tags:</b> last read ' + (r.Last ? new Date(r.Last).toLocaleString() : 'never') + ', ' + r.Albums + ' albums. ' +
                         '<b>' + r.NeedNamesGenres + '</b> albums need album artist or genre tags; <b>' + r.NeedOther + '</b> differ in other fields' +
                         (fields ? ' (albums with differences: ' + esc(fields) + ')' : '') + '. album.nfo: ' + r.NfoDiffers + ' differ from Jellyfin, ' + r.NfoNone + ' albums have none.';
                 });
@@ -1712,6 +1719,8 @@ hed pe =&gt; (hed) p.e.</pre>
                     el('AuTagSummary').textContent = r.Albums + ' albums: ' + r.FilesToWrite + ' files would change, ' + r.FilesUnchanged + ' already match' +
                         (r.Unsupported.length ? ', ' + r.Unsupported.length + ' can\'t be read (left alone)' : '') +
                         (r.Refused.length ? ', ' + r.Refused.length + ' albums refused (written before)' : '') + '.';
+                    var old = ids.filter(function (id) { return tags.unify[id]; }).length;
+                    if (old) { el('AuTagSummary').textContent += ' ' + old + (old === 1 ? ' album still needs' : ' albums still need') + ' unify: writing now puts the names and genres Jellyfin has today into the files.'; }
                     var shown = r.Files.slice(0, 300);
                     el('AuTagFiles').innerHTML = shown.map(function (f) {
                         return '<div class="au-filebox"><div class="au-path">' + esc(f.Path) + '</div>' + f.Changes.map(function (c) {

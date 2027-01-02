@@ -223,7 +223,7 @@ On both list tabs:
 | **Skip unknowns** | on | Never renames to or from placeholder artists (`[unknown]`, `[no artist]`, `Unknown Artist`, an empty name…), and never sets a genre list made only of placeholders (`Unknown`, `Other`…). A band whose name starts with "The" (The Unknown) is never treated as a placeholder. |
 | **Capitalise lower-case genres** | on | A genre written all in lower case gets capitals: *melodic death metal* → *Melodic Death Metal*, *post-punk* → *Post-Punk*. Genres with any capital already (*J-Pop*, *EBM*) are left alone. A rename in the genre mapping wins. |
 | **Use the artist page's genres** | on | Replace each album's own genres with those on its album artist's Jellyfin page (unless you chose genres for that artist), with the [genre mapping](#genre-mapping) applied. Off, albums keep their own genres, with the mapping applied. |
-| **Scan new music files when they are added** | on | Reads new songs' tags (read only) for the Write tags tab, about two minutes after the last one is added. See [When it runs](#when-it-runs). |
+| **Scan new music files when they are added** | on | Finds which new albums need unify and which need tags (changes nothing), about two minutes after the last song is added. See [When it runs](#when-it-runs). |
 | **Artist page genres in automatic runs** | off | With *Use the artist page's genres* on, runs after a library scan also apply the artist page's genres. Your genre rules and genre mapping reach automatic runs either way. This fights any other tool that manages genres (such as a beets genre job). |
 | **MusicBrainz server** | `https://musicbrainz.org` | Point it at a mirror if you run one. |
 | **Delay between MusicBrainz requests** | 1100 ms | The public server allows one request a second. Lower it only for your own mirror. |
@@ -337,12 +337,17 @@ rules, mappings and applies, into each file's own tags, so other players and tag
 names. It is **off** until you tick *I understand this changes my music files* and press *Turn on
 writing tags*; *Turn writing tags off* at the bottom turns it off again.
 
-**Where things stand.** *Scan files* reads every file's tags (read only) and compares them with
-Jellyfin and with `album.nfo`. The summary says how many albums need album artist or genre tags, how
-many differ in other fields, and which. The album picker shows per album how many files differ and
-in which fields, and whether its `album.nfo` matches. You don't need it to browse: the picker works with writing turned off too, and each page
+**Where things stand.** *Scan* looks at both halves and changes nothing:
+
+- **Needs unify**: albums whose album artist or genres in Jellyfin TaggerFin would change. It also
+  refreshes the lists on the Album artists and Genres tabs, where you apply them.
+- **Needs tags**: albums whose files differ from what Jellyfin has now, and in which fields, and whether
+  `album.nfo` matches.
+
+Unify first, then write tags, or the files get the old names. The album picker shows both per album, with
+a view for each. You don't need it to browse: the picker works with writing turned off too, and each page
 of 20 albums is read when you open it (only albums not read before), so the comparison fills in as
-you go. *Scan files* is for the totals and the *Needs tagging* and *Files already match* views, which
+you go. *Scan* is for the totals and the *Needs tagging* and *Files already match* views, which
 only cover albums read so far. Preview also works with writing off; only Write needs it on.
 
 **What's going on.** Scans, writes and undos show at the top of the page, each with a progress bar. Writes
@@ -471,12 +476,16 @@ Write tags backups have their own Purge buttons on the Write tags tab.
 - **From Scheduled Tasks**: *TaggerFin: unify artist names* is the automatic run.
 - **On a timer**, if you add a trigger to that task under Scheduled Tasks (none by default).
 
-*TaggerFin: scan new music files* is a separate, read-only task for the Write tags tab. It runs every
-night at 3:00 by the server's clock, which in a container is often UTC (change or remove that under
-Scheduled Tasks) and about two minutes after songs are added
-(a setting). It waits for a library scan or TaggerFin run to finish, then reads only albums that are new
-or whose songs were added, removed or changed since they were last read. The first time, that can be
-your whole library.
+*TaggerFin: scan new music files* is a separate task that does the same as *Scan* on the Write tags tab,
+and like it changes nothing. It runs:
+
+- **about two minutes after songs are added** (a setting). It looks only at the albums those songs are in.
+- **every night** at 3:00 by the server's clock, which in a container is often UTC (change or remove that
+  under Scheduled Tasks). It reads only albums that are new or whose songs changed since they were last
+  read, and checks the whole library for unify, since your rules may have changed. The first time, it
+  reads every file.
+
+It waits for a library scan or TaggerFin run to finish first.
 
 Only one run happens at a time; a run that starts while another is going is skipped.
 
@@ -509,7 +518,8 @@ config folder:
 | `nfo-backups/<run>/…` | The `album.nfo` files a run changed, as they were before. Undo copies them back. |
 | `tag-backups/<batch>/` | Music files a Write tags batch changed, as they were before, and the batch's record. Deleted after the retention. |
 | `actions.jsonl` | The action log. Safe to delete. |
-| `tag-scan.json` | The last *Scan files* result per album. Safe to delete. |
+| `needs-unify.json` | Which albums need unify. Safe to delete. |
+| `tag-scan.json` | The last *Scan* result per album. Safe to delete. |
 | `discogs-artists.json` | Cached Discogs names. Safe to delete. |
 
 Settings, including the skip lists, are stored by Jellyfin in
@@ -606,8 +616,8 @@ policy). You can use it with an admin API key too:
 | `GET/PUT /TaggerFin/GenreMap/Text`, `POST …/GenreMap/Check` | The genre mapping, like the rules text |
 | `POST /TaggerFin/GenreMap/Try` | `{"Text":"…","Genres":["melodic death metal"]}` → the mapped genres |
 | `GET /TaggerFin/Genres/All` | Every genre on an album, with album counts and what the mapping makes of it |
-| `POST /TaggerFin/Tags/Scan`, `GET …/Tags/ScanSummary` | Scan files (read only) and its totals |
-| `GET /TaggerFin/Tags/Albums?process=NamesGenres&show=needs` | The Write tags picker (`needs`, `new`, `unscanned`, `insync`, `written`) |
+| `POST /TaggerFin/Tags/Scan`, `GET …/Tags/ScanSummary` | Scan (changes nothing) and its totals |
+| `GET /TaggerFin/Tags/Albums?process=NamesGenres&show=needs` | The Write tags picker (`unify`, `needs`, `new`, `unscanned`, `insync`, `written`) |
 | `POST /TaggerFin/Tags/Preview`, `POST …/Tags/Write` | `{"Process":"Other","Fields":["Cover"],"AlbumIds":[…],"Confirm":"WRITE"}`; Write needs writing on and `Confirm` |
 | `GET /TaggerFin/Tags/Status`, `POST …/Tags/Cancel?id=…` | What is running, waiting and just finished; taking a waiting job out or stopping a scan |
 | `GET /TaggerFin/Log?limit=50` | The action log, newest first |

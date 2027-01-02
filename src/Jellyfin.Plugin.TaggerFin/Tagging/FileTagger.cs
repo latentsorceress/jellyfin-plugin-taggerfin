@@ -179,36 +179,48 @@ public sealed class FileTagger
 
     /// <summary>
     /// Queues reading every file's tags (read only) and comparing them with Jellyfin and album.nfo,
-    /// so the picker can show which albums need tagging.
+    /// so the picker can show which albums need tagging. Then checks which albums need unify.
     /// </summary>
-    public void StartScan()
+    public void StartScan(UnifyCheck checkUnify)
     {
         // Pressing the button again doesn't line up a second full scan.
         if (!_scans.Jobs().Any(j => j.Title == FullScan && j.Finished is null))
         {
-            _scans.Add(new TagJob { Kind = TagQueue.Scan, Title = FullScan, Work = job => ScanAlbums(Albums(), job) });
+            _scans.Add(new TagJob { Kind = TagQueue.Scan, Title = FullScan, Work = job => ScanAndCheck(Albums(), job, checkUnify, null) });
         }
     }
 
-    private const string FullScan = "Scan all music files";
+    private const string FullScan = "Scan all music";
 
-    /// <summary>The same, for only the albums that are new or whose songs changed since they were last read.</summary>
-    public async Task ScanNewAsync(IProgress<double> progress, CancellationToken cancellationToken)
+    /// <summary>
+    /// The same, reading only the albums that are new or whose songs changed since they were last read.
+    /// With <paramref name="songs"/>, only looks at those songs' albums, for unify too.
+    /// </summary>
+    public async Task ScanNewAsync(UnifyCheck checkUnify, IReadOnlyList<Guid>? songs, IProgress<double> progress, CancellationToken cancellationToken)
     {
         var job = _scans.Add(new TagJob
         {
             Kind = TagQueue.Scan,
-            Title = "Scan new music files",
+            Title = songs is null ? "Scan new music" : "Scan added music",
             Work = job =>
             {
                 job.Report(0, "Looking for new music files");
+                if (songs is not null)
+                {
+                    var added = songs.Select(id => (_libraryManager.GetItemById(id) as Audio)?.AlbumEntity).OfType<MusicAlbum>()
+                        .DistinctBy(a => a.Id).ToList();
+                    return added.Count == 0
+                        ? "The added songs are not in an album, or are gone again."
+                        : ScanAndCheck(added, job, checkUnify, progress, onlyThese: true);
+                }
+
                 var scans = ScanResults();
                 var albums = Albums().Where(a =>
                 {
                     job.Stop.Token.ThrowIfCancellationRequested();
                     return NeedsScan(scans.GetValueOrDefault(a.Id), Tracks(a).Select(t => t.DateLastSaved).ToList());
                 }).ToList();
-                return albums.Count == 0 ? "No new or changed music files." : ScanAlbums(albums, job, progress);
+                return ScanAndCheck(albums, job, checkUnify, progress);
             },
         });
         using var stop = cancellationToken.Register(() => _scans.Cancel(job.Id));
@@ -221,9 +233,20 @@ public sealed class FileTagger
         || scan.Files != songsSavedUtc.Count
         || songsSavedUtc.Any(d => d.Ticks > scan.Scanned.ToUniversalTime().Ticks);
 
-    private string ScanAlbums(List<MusicAlbum> albums, TagJob job, IProgress<double>? progress = null)
+    /// <summary>Finds which albums (null: of the whole library) need unify, reporting percentages. Changes nothing.</summary>
+    public delegate Task<string> UnifyCheck(IReadOnlySet<Guid>? albums, Action<double> progress, CancellationToken cancellationToken);
+
+    /// <summary>Both halves of a scan: which files need tags, and which albums need unify.</summary>
+    private string ScanAndCheck(List<MusicAlbum> albums, TagJob job, UnifyCheck checkUnify, IProgress<double>? progress, bool onlyThese = false)
     {
-        int i = 0, needs = 0;
+        const double FilesShare = 90;
+        void Report(double percent, string message)
+        {
+            progress?.Report(percent);
+            job.Report(percent, message);
+        }
+
+        var i = 0;
         foreach (var album in albums)
         {
             if (job.Stop.IsCancellationRequested)
@@ -232,15 +255,9 @@ public sealed class FileTagger
                 job.Stop.Token.ThrowIfCancellationRequested();
             }
 
-
-            if (ScanAndStore(album).NamesGenres > 0)
-            {
-                needs++;
-            }
-
+            ScanAndStore(album);
             i++;
-            progress?.Report(100.0 * i / albums.Count);
-            job.Report(100.0 * i / albums.Count, $"Album {i} of {albums.Count}, {needs} need album artist or genre tags so far");
+            Report(FilesShare * i / albums.Count, $"Reading tags: album {i} of {albums.Count}");
             if (i % 25 == 0)
             {
                 SaveScan();
@@ -248,7 +265,15 @@ public sealed class FileTagger
         }
 
         SaveScan();
-        return $"Scanned {albums.Count} album{(albums.Count == 1 ? string.Empty : "s")}: {needs} have files whose album artist or genres differ from Jellyfin.";
+        Report(FilesShare, "Checking names and genres");
+        var unify = checkUnify(
+            onlyThese ? albums.Select(a => a.Id).ToHashSet() : null,
+            p => Report(FilesShare + ((100 - FilesShare) * p / 100), "Checking names and genres"),
+            job.Stop.Token).GetAwaiter().GetResult();
+        var scans = ScanResults();
+        var tags = onlyThese ? albums.Count(a => scans.GetValueOrDefault(a.Id)?.NamesGenres > 0) : scans.Values.Count(s => s.NamesGenres > 0);
+        return (albums.Count == 0 ? "No new or changed files." : $"Read {albums.Count} album{(albums.Count == 1 ? string.Empty : "s")}.")
+            + $" {(onlyThese ? "Of these" : "In the whole library")}, {unify} and {tags} {(tags == 1 ? "needs" : "need")} album artist or genre tags.";
     }
 
     /// <summary>

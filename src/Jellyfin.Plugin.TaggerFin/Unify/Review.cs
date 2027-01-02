@@ -12,6 +12,9 @@ public enum RunScope
     /// <summary>The Genres page's own run: genres only.</summary>
     Genres,
 
+    /// <summary>A scan's look at both pages: refreshes their lists and which albums need unify. Never changes anything.</summary>
+    Check,
+
     /// <summary>Writes the album artists and genres Jellyfin has now into every album.nfo (nothing in Jellyfin changes).</summary>
     NfoFiles,
 }
@@ -21,10 +24,12 @@ public enum RunScope
 /// one artist's genres (<see cref="Artist"/>). Everything else is planned and listed as usual, but left alone.
 /// </summary>
 public sealed record RunFilter(
-    string? From, string? To, string? Artist, bool RulesOnly = false, IReadOnlySet<string>? Artists = null, IReadOnlySet<string>? Froms = null)
+    string? From, string? To, string? Artist, bool RulesOnly = false, IReadOnlySet<string>? Artists = null, IReadOnlySet<string>? Froms = null, IReadOnlySet<Guid>? Albums = null)
 {
     /// <summary>True when the run is limited at all.</summary>
-    public bool Limited => From is not null || Artist is not null || RulesOnly || Artists is not null || Froms is not null;
+    public bool Limited => From is not null || Artist is not null || RulesOnly || Artists is not null || Froms is not null || Albums is not null;
+
+    // Albums: a check of newly added albums. Only these are looked at and listed.
 
     /// <summary>With <see cref="Froms"/>: only renames of these spellings to <see cref="To"/> (a look-alike merge).</summary>
     public bool AllowsRename(string from, string to, bool fromRule) =>

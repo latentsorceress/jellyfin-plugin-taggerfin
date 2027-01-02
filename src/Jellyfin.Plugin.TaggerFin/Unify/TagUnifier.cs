@@ -108,7 +108,7 @@ public sealed class TagUnifier
             return false;
         }
 
-        var dryRun = apply.HasValue ? !apply.Value : Plugin.Instance!.Configuration.DryRun;
+        var dryRun = scope == RunScope.Check || (apply.HasValue ? !apply.Value : Plugin.Instance!.Configuration.DryRun);
         lock (_statusLock)
         {
             _status = new RunStatus { Running = true, Scope = scope.ToString(), Apply = !dryRun, Started = DateTime.Now };
@@ -149,7 +149,11 @@ public sealed class TagUnifier
             {
                 _status.Running = false;
                 _status.Finished = DateTime.Now;
-                Log(dryRun ? "Preview" : "Apply", Title(scope, only), message, _status.Started ?? DateTime.Now, state);
+                if (scope != RunScope.Check)
+                {
+                    // A scan logs itself, files and all.
+                    Log(dryRun ? "Preview" : "Apply", Title(scope, only), message, _status.Started ?? DateTime.Now, state);
+                }
             }
 
             _running.Release();
@@ -162,6 +166,21 @@ public sealed class TagUnifier
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Finds which albums need unify, for a scan. Changes nothing, whatever the settings say. Waits for
+    /// a run that is already going. With <paramref name="albums"/>, looks at just those.
+    /// </summary>
+    public async Task<string> CheckAsync(IReadOnlySet<Guid>? albums, Action<double> progress, CancellationToken cancellationToken)
+    {
+        var only = albums is null ? null : new RunFilter(null, null, null, Albums: albums);
+        while (!await RunAsync(RunScope.Check, false, only, new Progress<double>(progress), cancellationToken).ConfigureAwait(false))
+        {
+            await Task.Delay(TimeSpan.FromSeconds(3), cancellationToken).ConfigureAwait(false);
+        }
+
+        return UnifyNeeds.Load().Describe(albums);
     }
 
     private static string Title(RunScope scope, RunFilter? only)
@@ -230,7 +249,12 @@ public sealed class TagUnifier
 
         var artistEntities = Query(BaseItemKind.MusicArtist).OfType<MusicArtist>().ToList();
         var albums = Query(BaseItemKind.MusicAlbum).OfType<MusicAlbum>().ToList();
-        var tracks = Query(BaseItemKind.Audio).OfType<Audio>().ToList();
+        // Checking a few albums still needs every album's artist, to know the spellings in use, but
+        // only their own songs.
+        var tracks = only.Albums is null
+            ? Query(BaseItemKind.Audio).OfType<Audio>().ToList()
+            : only.Albums.SelectMany(id => Query(BaseItemKind.Audio, id)).OfType<Audio>().ToList();
+        bool Looked(MusicAlbum album) => only.Albums?.Contains(album.Id) != false;
         progress.Report(2);
 
         // 1. Album artists' MusicBrainz IDs, and the spellings the library pairs them with.
@@ -265,6 +289,11 @@ public sealed class TagUnifier
             }
         }
 
+        var ownIds = only.Albums is null
+            ? null
+            : albums.Where(Looked).Select(a => SingleId(a, MetadataProvider.MusicBrainzAlbumArtist))
+                .Concat(tracks.Select(t => SingleId(t, MetadataProvider.MusicBrainzAlbumArtist)))
+                .OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
         var mbids = pairs.Select(p => p.Mbid).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         _logger.LogInformation(
             "TaggerFin: {Artists} artists, {Albums} albums, {Tracks} tracks, {Ids} MusicBrainz artist IDs",
@@ -281,7 +310,12 @@ public sealed class TagUnifier
         {
             cancellationToken.ThrowIfCancellationRequested();
             var mbid = mbids[i];
-            var rec = await _musicBrainz.GetArtistAsync(
+            if (ownIds?.Contains(mbid) == false && _musicBrainz.GetCached(mbid) is null)
+            {
+                continue; // another album's artist: not worth a request when only a few albums are checked
+            }
+
+            var rec = ownIds?.Contains(mbid) == false ? _musicBrainz.GetCached(mbid) : await _musicBrainz.GetArtistAsync(
                 mbid, cfg.MusicBrainzBaseUrl, cfg.MusicBrainzRequestDelayMs, cfg.CacheDays, cancellationToken, useDiscogs).ConfigureAwait(false);
             if (rec is null)
             {
@@ -327,7 +361,7 @@ public sealed class TagUnifier
         {
             var ids = canonical.Keys.ToList();
             int fromDiscogs = 0, n = 0;
-            foreach (var id in ids)
+            foreach (var id in ids.Where(id => ownIds is null || ownIds.Contains(id)))
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 progress.Report(70 + (5.0 * n++ / Math.Max(ids.Count, 1)));
@@ -504,7 +538,7 @@ public sealed class TagUnifier
 
             // Artist-page genres reach automatic runs only with "Include artist page genres in
             // automatic runs"; your rules and the mapping always do.
-            var allowed = !fromPage || scope == RunScope.Genres || cfg.OverrideAlbumGenresFromArtist;
+            var allowed = !fromPage || scope is RunScope.Genres or RunScope.Check || cfg.OverrideAlbumGenresFromArtist;
             if (allowed && !skippedGenreArtists.Contains(artist) && only.AllowsGenres(artist, fromPage))
             {
                 Plan(item, FieldGenres, item.Genres, g);
@@ -513,7 +547,7 @@ public sealed class TagUnifier
 
         // Album artists only: track artists ("feat." credits and the like) are never touched.
         var albumArtistsByAlbum = new Dictionary<Guid, IReadOnlyList<string>>();
-        foreach (var album in albums)
+        foreach (var album in albums.Where(Looked))
         {
             var newAlbumArtists = Rewrite(album.AlbumArtists, SingleId(album, MetadataProvider.MusicBrainzAlbumArtist));
             albumArtistsByAlbum[album.Id] = newAlbumArtists;
@@ -572,8 +606,12 @@ public sealed class TagUnifier
             string.Format(CultureInfo.InvariantCulture, "{0}-{1:yyyyMMdd-HHmmss}-{2}.json", kind, started, what));
         var journalPath = JournalName(dryRun ? "dryrun" : "run", scope.ToString().ToLowerInvariant());
         // A real run's journal holds what it changed; a dry run's, what it would have.
-        await File.WriteAllTextAsync(journalPath, JsonSerializer.Serialize((dryRun ? plan : toApply).Select(p => p.Entry), JournalJson), cancellationToken)
-            .ConfigureAwait(false);
+        if (scope != RunScope.Check)
+        {
+            await File.WriteAllTextAsync(journalPath, JsonSerializer.Serialize((dryRun ? plan : toApply).Select(p => p.Entry), JournalJson), cancellationToken)
+                .ConfigureAwait(false);
+        }
+
         var appliedJournal = dryRun ? JournalName("run", "newalbums") : journalPath;
         if (newAlbumsOnly && toApply.Count > 0)
         {
@@ -641,7 +679,12 @@ public sealed class TagUnifier
         }
 
         // 5. Review lists for the settings page, and the report.
-        if (doAlbumArtists)
+        if (only.Albums is not null)
+        {
+            await AddToReviewsAsync(renames, genreReview, genreCounts, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (doAlbumArtists && only.Albums is null)
         {
             await WriteReviewAsync(AlbumArtistReviewPath, new ReviewFile<AlbumArtistReviewItem>
             {
@@ -657,7 +700,7 @@ public sealed class TagUnifier
             }, cancellationToken).ConfigureAwait(false);
         }
 
-        if (doGenres)
+        if (doGenres && only.Albums is null)
         {
             foreach (var (artist, item) in genreReview)
             {
@@ -673,6 +716,33 @@ public sealed class TagUnifier
                 Applied = !dryRun && !single,
                 Items = genreReview.Values.OrderBy(g => g.Artist, StringComparer.OrdinalIgnoreCase).ToList(),
             }, cancellationToken).ConfigureAwait(false);
+        }
+
+        // Which albums still need unify.
+        static IEnumerable<(Guid, string)> ByAlbum(IEnumerable<(BaseItem Item, JournalEntry Entry)> changes) => changes
+            .Select(c => (Album: c.Item is Audio song ? song.AlbumEntity?.Id ?? Guid.Empty : c.Item.Id, c.Entry.Field))
+            .Where(c => c.Album != Guid.Empty);
+        var needs = UnifyNeeds.Load();
+        needs.Update(
+            single && only.Albums is null ? [] : scope switch
+            {
+                RunScope.Check => [UnifyNeeds.AlbumArtists, UnifyNeeds.Genres],
+                RunScope.Genres => [UnifyNeeds.Genres],
+                _ => [UnifyNeeds.AlbumArtists], // an automatic run may leave artist-page genres out
+            },
+            ByAlbum(plan),
+            ByAlbum(toApply),
+            only.Albums);
+        if (scope == RunScope.Check && only.Albums is null)
+        {
+            needs.Checked = started;
+        }
+
+        needs.Save();
+        if (scope == RunScope.Check)
+        {
+            progress.Report(100);
+            return $"Checked: {needs.Describe(only.Albums)}.";
         }
 
         if (scope == RunScope.Automatic)
@@ -694,6 +764,72 @@ public sealed class TagUnifier
         return dryRun
             ? $"Preview done: {plan.Count} changes would be made." + (newAlbumsOnly ? $" Applied {toApply.Count} to {newAlbums} new albums." : string.Empty)
             : $"Done: {plan.Count} changes on {applied} items" + (failed > 0 ? $", {failed} failed." : ".");
+    }
+
+    /// <summary>
+    /// Puts what a few new albums bring onto the two pages' lists. Rows already there stay as the last
+    /// full run counted them.
+    /// </summary>
+    private static async Task AddToReviewsAsync(
+        Dictionary<(string From, string To), (int Count, ResolveSource Source)> renames,
+        Dictionary<string, GenreReviewItem> genreReview,
+        Dictionary<string, Dictionary<string, int>> genreCounts,
+        CancellationToken cancellationToken)
+    {
+        if (ReadReview<AlbumArtistReviewItem>(AlbumArtistReviewPath) is { } names)
+        {
+            var added = renames.Where(r => !names.Items.Any(i => i.From == r.Key.From && i.To == r.Key.To))
+                .Select(r => new AlbumArtistReviewItem { From = r.Key.From, To = r.Key.To, Source = r.Value.Source.ToString(), Credits = r.Value.Count })
+                .ToList();
+            if (added.Count > 0)
+            {
+                names.Items = names.Items.Concat(added)
+                    .OrderBy(i => i.To, StringComparer.OrdinalIgnoreCase).ThenBy(i => i.From, StringComparer.OrdinalIgnoreCase).ToList();
+                names.Applied = false;
+                await WriteReviewAsync(AlbumArtistReviewPath, names, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        if (ReadReview<GenreReviewItem>(GenreReviewPath) is { } genres)
+        {
+            var rows = genres.Items.ToDictionary(i => i.Artist, StringComparer.OrdinalIgnoreCase);
+            var changed = false;
+            foreach (var (artist, item) in genreReview)
+            {
+                if (!rows.TryGetValue(artist, out var row))
+                {
+                    item.AlbumGenres = genreCounts[artist].OrderByDescending(kv => kv.Value).ThenBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase)
+                        .Select(kv => new GenreCount { Name = kv.Key, Albums = kv.Value }).ToList();
+                    rows[artist] = item;
+                    changed = true;
+                }
+                else if (item.Albums + item.Songs > 0 && row.Albums + row.Songs == 0)
+                {
+                    // This artist had nothing to do until now.
+                    (row.Albums, row.Songs, row.Genres, row.From) = (item.Albums, item.Songs, item.Genres, item.From);
+                    changed = true;
+                }
+            }
+
+            if (changed)
+            {
+                genres.Items = rows.Values.OrderBy(g => g.Artist, StringComparer.OrdinalIgnoreCase).ToList();
+                genres.Applied = false;
+                await WriteReviewAsync(GenreReviewPath, genres, cancellationToken).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private static ReviewFile<T>? ReadReview<T>(string path)
+    {
+        try
+        {
+            return File.Exists(path) ? JsonSerializer.Deserialize<ReviewFile<T>>(File.ReadAllText(path)) : null;
+        }
+        catch (Exception ex) when (ex is IOException or JsonException)
+        {
+            return null;
+        }
     }
 
     private static async Task WriteReviewAsync<T>(string path, ReviewFile<T> review, CancellationToken cancellationToken)
@@ -1002,10 +1138,11 @@ public sealed class TagUnifier
     private static bool IsNew(BaseItem item, DateTime cutoff) =>
         item.DateCreated > cutoff || (item is Audio a && a.AlbumEntity is { } album && album.DateCreated > cutoff);
 
-    private IReadOnlyList<BaseItem> Query(BaseItemKind kind) =>
+    private IReadOnlyList<BaseItem> Query(BaseItemKind kind, Guid parent = default) =>
         _libraryManager.GetItemList(new InternalItemsQuery
         {
             IncludeItemTypes = [kind],
+            ParentId = parent,
             Recursive = true,
             IsVirtualItem = false,
         });

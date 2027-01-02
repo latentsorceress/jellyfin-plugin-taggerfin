@@ -43,8 +43,12 @@ public sealed class TagJob
 
     internal void Report(double progress, string message)
     {
-        Progress = progress;
-        Message = message;
+        // Late progress must not overwrite the result.
+        if (Finished is null)
+        {
+            Progress = progress;
+            Message = message;
+        }
     }
 }
 

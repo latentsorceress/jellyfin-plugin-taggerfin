@@ -124,6 +124,9 @@ public sealed class TagAlbum
     /// <summary>The fields of this process that differ in at least one file.</summary>
     public List<string> DifferIn { get; set; } = [];
 
+    /// <summary>What TaggerFin would still change in Jellyfin: "AlbumArtists", "Genres" (null: no scan yet).</summary>
+    public List<string>? NeedsUnify { get; set; }
+
     /// <summary>1990 for 1994; 0 when Jellyfin has no year.</summary>
     public int Decade => Year is > 0 ? Year.Value / 10 * 10 : 0;
 }
@@ -855,6 +858,7 @@ public class TaggerFinController : ControllerBase
         (Matches(search, a.Name) || Matches(search, a.AlbumArtist)) && show switch
         {
             "written" => a.Written is not null,
+            "unify" => a.NeedsUnify is { Count: > 0 },
             "needs" => a.Written is null && a.Differ > 0,
             "insync" => a.Differ == 0,
             "unscanned" => a.Written is null && a.Differ is null,
@@ -875,6 +879,7 @@ public class TaggerFinController : ControllerBase
         var written = Config.WrittenAlbums.Where(w => w.Process == process)
             .GroupBy(w => w.AlbumId).ToDictionary(g => g.Key, g => g.Max(w => w.Written));
         var scans = _tagger.ScanResults();
+        var unify = UnifyNeeds.Load();
         var processFields = TagFields.ByProcess.GetValueOrDefault(process) ?? [];
         return _tagger.Albums()
             .Select(a =>
@@ -884,6 +889,7 @@ public class TaggerFinController : ControllerBase
                 {
                     Id = a.Id, Name = a.Name, AlbumArtist = a.AlbumArtists.FirstOrDefault() ?? string.Empty, Year = a.ProductionYear,
                     Written = written.TryGetValue(a.Id, out var w) ? w : null,
+                    NeedsUnify = unify.Checked is null ? null : unify.Albums.GetValueOrDefault(a.Id) ?? [],
                     Differ = s is { FilesScanned: true } ? s.Differing(process) : null, Files = s?.Files ?? 0, Nfo = s?.Nfo,
                     Scanned = s is { FilesScanned: true } ? s.Scanned : null, Genres = a.Genres,
                     DifferIn = s is not { FilesScanned: true } ? [] : processFields.Where(f => s.ByField.GetValueOrDefault(f) > 0).ToList(),
@@ -952,7 +958,7 @@ public class TaggerFinController : ControllerBase
     [HttpPost("Tags/Scan")]
     public ActionResult ScanTags()
     {
-        _tagger.StartScan();
+        _tagger.StartScan(_unifier.CheckAsync);
         return Accepted();
     }
 
@@ -961,6 +967,7 @@ public class TaggerFinController : ControllerBase
     public ActionResult<object> ScanSummary()
     {
         var all = _tagger.ScanResults();
+        var unify = UnifyNeeds.Load();
         var scans = all.Where(kv => kv.Value.FilesScanned).ToDictionary(kv => kv.Key, kv => kv.Value);
         var written = Config.WrittenAlbums.Select(w => (w.AlbumId, w.Process)).ToHashSet();
         return new
@@ -969,6 +976,10 @@ public class TaggerFinController : ControllerBase
             Last = scans.Count == 0 ? (DateTime?)null : scans.Values.Max(s => s.Scanned),
             NeedNamesGenres = scans.Count(kv => kv.Value.NamesGenres > 0 && !written.Contains((kv.Key, TagFields.ProcessNamesGenres))),
             NeedOther = scans.Count(kv => kv.Value.Differing(TagFields.ProcessOther) > 0 && !written.Contains((kv.Key, TagFields.ProcessOther))),
+            UnifyChecked = unify.Checked,
+            NeedUnify = unify.Albums.Count,
+            UnifyAlbumArtists = unify.Albums.Values.Count(f => f.Contains(UnifyNeeds.AlbumArtists)),
+            UnifyGenres = unify.Albums.Values.Count(f => f.Contains(UnifyNeeds.Genres)),
             NfoDiffers = all.Count(kv => kv.Value.Nfo == "differs"),
             NfoNone = all.Count(kv => kv.Value.Nfo == "none"),
             ByField = TagFields.ByProcess.Values.SelectMany(f => f)

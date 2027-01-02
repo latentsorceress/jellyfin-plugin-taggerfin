@@ -15,6 +15,7 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<ActionLog>();
         serviceCollection.AddSingleton<TagUnifier>();
         serviceCollection.AddSingleton<Tagging.FileTagger>();
+        serviceCollection.AddSingleton<Tasks.AddedSongs>();
         serviceCollection.AddHostedService<Tasks.ScanWhenMusicIsAdded>();
     }
 }
