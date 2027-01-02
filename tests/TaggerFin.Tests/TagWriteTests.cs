@@ -26,6 +26,32 @@ public class TagFieldTests
     }
 }
 
+public class NeedsScanTests
+{
+    private static readonly DateTime Read = new(2027, 1, 1, 12, 0, 0, DateTimeKind.Utc);
+
+    private static AlbumScan Scan(bool files = true) => new() { Scanned = Read.ToLocalTime(), FilesScanned = files, Files = 2 };
+
+    [Fact]
+    public void NewAlbumsAreRead()
+    {
+        Assert.True(FileTagger.NeedsScan(null, [Read.AddDays(-1)]));
+        Assert.True(FileTagger.NeedsScan(Scan(files: false), [Read.AddDays(-1), Read.AddDays(-1)]));
+    }
+
+    [Fact]
+    public void UnchangedAlbumsAreNotReadAgain() =>
+        Assert.False(FileTagger.NeedsScan(Scan(), [Read.AddMinutes(-1), Read.AddDays(-9)]));
+
+    [Fact]
+    public void AddedRemovedOrChangedSongsAreRead()
+    {
+        Assert.True(FileTagger.NeedsScan(Scan(), [Read.AddDays(-1), Read.AddDays(-1), Read.AddDays(-1)]));
+        Assert.True(FileTagger.NeedsScan(Scan(), [Read.AddDays(-1)]));
+        Assert.True(FileTagger.NeedsScan(Scan(), [Read.AddDays(-1), Read.AddMinutes(1)]));
+    }
+}
+
 /// <summary>Round trips on real files, when TAGGERFIN_SAMPLES names a folder of copies (never originals).</summary>
 public class TagWriteTests
 {

@@ -184,16 +184,51 @@ public sealed class FileTagger
         }
 
         SetStatus(new RunStatus { Running = true, Scope = "ScanTags", Apply = false, Started = DateTime.Now });
-        _ = Task.Run(() => Guarded(() => Task.FromResult(ScanAll())));
+        _ = Task.Run(() => Guarded(() => Task.FromResult(ScanAlbums(Albums(), CancellationToken.None))));
         return true;
     }
 
-    private string ScanAll()
+    /// <summary>
+    /// The same, for only the albums that are new or whose songs changed since they were last read.
+    /// Waits for a batch or scan that is already going.
+    /// </summary>
+    public async Task ScanNewAsync(IProgress<double> progress, CancellationToken cancellationToken)
     {
-        var albums = Albums();
+        await _running.WaitAsync(cancellationToken).ConfigureAwait(false);
+        SetStatus(new RunStatus { Running = true, Scope = "ScanTags", Apply = false, Started = DateTime.Now, Message = "Looking for new music files" });
+        await Guarded(
+            () =>
+            {
+                var scans = ScanResults();
+                var albums = Albums().Where(a =>
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    return NeedsScan(scans.GetValueOrDefault(a.Id), Tracks(a).Select(t => t.DateLastSaved).ToList());
+                }).ToList();
+                return Task.FromResult(albums.Count == 0
+                    ? "No new or changed music files."
+                    : ScanAlbums(albums, cancellationToken, progress));
+            },
+            rethrow: true).ConfigureAwait(false);
+    }
+
+    /// <summary>True for an album whose files were never read, or had songs added, removed or saved by Jellyfin since.</summary>
+    internal static bool NeedsScan(AlbumScan? scan, IReadOnlyList<DateTime> songsSavedUtc) =>
+        scan is not { FilesScanned: true }
+        || scan.Files != songsSavedUtc.Count
+        || songsSavedUtc.Any(d => d.Ticks > scan.Scanned.ToUniversalTime().Ticks);
+
+    private string ScanAlbums(List<MusicAlbum> albums, CancellationToken cancellationToken, IProgress<double>? progress = null)
+    {
         int i = 0, needs = 0;
         foreach (var album in albums)
         {
+            if (cancellationToken.IsCancellationRequested)
+            {
+                SaveScan();
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
             var result = ScanAlbum(album);
             if (result.NamesGenres > 0)
             {
@@ -206,6 +241,7 @@ public sealed class FileTagger
                 _scan![album.Id] = result;
             }
 
+            progress?.Report(100.0 * (i + 1) / albums.Count);
             if (++i % 25 == 0)
             {
                 Progress(100.0 * i / albums.Count, $"Scanning files: album {i} of {albums.Count}, {needs} need album artist or genre tags so far");
@@ -214,7 +250,7 @@ public sealed class FileTagger
         }
 
         SaveScan();
-        return $"Scanned {albums.Count} albums: {needs} have files whose album artist or genres differ from Jellyfin.";
+        return $"Scanned {albums.Count} album{(albums.Count == 1 ? string.Empty : "s")}: {needs} have files whose album artist or genres differ from Jellyfin.";
     }
 
     /// <summary>
@@ -502,29 +538,38 @@ public sealed class FileTagger
             .ToList();
     }
 
-    private async Task Guarded(Func<Task<string>> work)
+    private async Task Guarded(Func<Task<string>> work, bool rethrow = false)
     {
-        string message;
+        var message = string.Empty;
         try
         {
             message = await work().ConfigureAwait(false);
         }
+        catch (OperationCanceledException) when (rethrow)
+        {
+            message = "Stopped.";
+            throw;
+        }
         catch (Exception ex)
         {
             message = "Failed: " + ex.Message;
-            _logger.LogError(ex, "TaggerFin tag writing failed");
+            _logger.LogError(ex, "TaggerFin tag work failed");
+            if (rethrow)
+            {
+                throw;
+            }
         }
         finally
         {
-            _running.Release();
-        }
+            lock (_statusLock)
+            {
+                _status.Running = false;
+                _status.Finished = DateTime.Now;
+                _status.Progress = 100;
+                _status.Message = message;
+            }
 
-        lock (_statusLock)
-        {
-            _status.Running = false;
-            _status.Finished = DateTime.Now;
-            _status.Progress = 100;
-            _status.Message = message;
+            _running.Release();
         }
     }
 

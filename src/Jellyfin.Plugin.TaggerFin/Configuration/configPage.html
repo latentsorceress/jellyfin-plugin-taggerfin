@@ -425,6 +425,13 @@ grunge, alternative =&gt; +Rock</pre>
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label class="emby-checkbox-label">
+                        <input id="ScanAddedMusic" type="checkbox" is="emby-checkbox" />
+                        <span>Scan new music files when they are added</span>
+                    </label>
+                    <div class="fieldDescription checkboxFieldDescription">Reads their tags (changes nothing) for the Write tags tab, about two minutes after the last song is added. New files are also scanned every night; change the time under Dashboard › Scheduled Tasks.</div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="emby-checkbox-label">
                         <input id="WriteNfoFiles" type="checkbox" is="emby-checkbox" />
                         <span>Update album.nfo files</span>
                     </label>
@@ -617,7 +624,7 @@ hed pe =&gt; (hed) p.e.</pre>
     <script type="text/javascript">
         (function () {
             var pluginId = '731592f0-6ec6-407b-a725-2550019fde9a';
-            var checks = ['DryRun', 'RunAfterLibraryScan', 'ApplyToNewAlbums', 'WriteNfoFiles', 'CapitaliseGenres', 'SplitJoinedGenres', 'FixNumberGenres', 'UseArtistPageGenres', 'SongsFollowAlbum', 'PreferLatinNames', 'SkipUnknown', 'UseMusicBrainzAliases', 'OverrideAlbumGenresFromArtist'];
+            var checks = ['DryRun', 'RunAfterLibraryScan', 'ApplyToNewAlbums', 'ScanAddedMusic', 'WriteNfoFiles', 'CapitaliseGenres', 'SplitJoinedGenres', 'FixNumberGenres', 'UseArtistPageGenres', 'SongsFollowAlbum', 'PreferLatinNames', 'SkipUnknown', 'UseMusicBrainzAliases', 'OverrideAlbumGenresFromArtist'];
             var texts = ['MusicBrainzBaseUrl', 'NameSource', 'DiscogsToken'];   // manual rules are edited on the Rules tab, through the API
             var numbers = ['MusicBrainzRequestDelayMs', 'CacheDays', 'DiscogsRequestDelayMs'];
             var page = document.querySelector('#TaggerFinConfigPage');

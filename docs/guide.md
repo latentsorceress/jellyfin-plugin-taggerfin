@@ -91,11 +91,11 @@ the artist's English alias instead (`Joe Hisaishi`). (Setting *Prefer English na
 
 ## Install
 
-1. Build it (see [Build from source](#build-from-source)), or take the folder `dist/TaggerFin_1.7.1.0`.
+1. Build it (see [Build from source](#build-from-source)), or take the folder `dist/TaggerFin_1.8.0.0`.
 2. Copy that folder into Jellyfin's `plugins` folder:
 
    ```bash
-   cp -r "dist/TaggerFin_1.7.1.0" /path/to/jellyfin/config/plugins/
+   cp -r "dist/TaggerFin_1.8.0.0" /path/to/jellyfin/config/plugins/
    ```
 
    When upgrading, remove the older `TaggerFin_*` folder so only one version is there.
@@ -223,6 +223,7 @@ On both list tabs:
 | **Skip unknowns** | on | Never renames to or from placeholder artists (`[unknown]`, `[no artist]`, `Unknown Artist`, an empty name…), and never sets a genre list made only of placeholders (`Unknown`, `Other`…). A band whose name starts with "The" (The Unknown) is never treated as a placeholder. |
 | **Capitalise lower-case genres** | on | A genre written all in lower case gets capitals: *melodic death metal* → *Melodic Death Metal*, *post-punk* → *Post-Punk*. Genres with any capital already (*J-Pop*, *EBM*) are left alone. A rename in the genre mapping wins. |
 | **Use the artist page's genres** | on | Replace each album's own genres with those on its album artist's Jellyfin page (unless you chose genres for that artist), with the [genre mapping](#genre-mapping) applied. Off, albums keep their own genres, with the mapping applied. |
+| **Scan new music files when they are added** | on | Reads new songs' tags (read only) for the Write tags tab, about two minutes after the last one is added. See [When it runs](#when-it-runs). |
 | **Artist page genres in automatic runs** | off | With *Use the artist page's genres* on, runs after a library scan also apply the artist page's genres. Your genre rules and genre mapping reach automatic runs either way. This fights any other tool that manages genres (such as a beets genre job). |
 | **MusicBrainz server** | `https://musicbrainz.org` | Point it at a mirror if you run one. |
 | **Delay between MusicBrainz requests** | 1100 ms | The public server allows one request a second. Lower it only for your own mirror. |
@@ -462,6 +463,13 @@ Write tags backups have their own Purge buttons on the Write tags tab.
 - **From Scheduled Tasks**: *TaggerFin: unify artist names* is the automatic run.
 - **On a timer**, if you add a trigger to that task under Scheduled Tasks (none by default).
 
+*TaggerFin: scan new music files* is a separate, read-only task for the Write tags tab. It runs every
+night at 3:00 by the server's clock, which in a container is often UTC (change or remove that under
+Scheduled Tasks) and about two minutes after songs are added
+(a setting). It waits for a library scan or TaggerFin run to finish, then reads only albums that are new
+or whose songs were added, removed or changed since they were last read. The first time, that can be
+your whole library.
+
 Only one run happens at a time; a run that starts while another is going is skipped.
 
 ## MusicBrainz and speed
@@ -551,9 +559,9 @@ Needs only podman or docker; the build runs in Microsoft's .NET 10 SDK image.
 
 This runs the unit tests, then leaves:
 
-- `dist/TaggerFin_1.7.1.0/`: `Jellyfin.Plugin.TaggerFin.dll` and `meta.json`, ready to copy
+- `dist/TaggerFin_1.8.0.0/`: `Jellyfin.Plugin.TaggerFin.dll` and `meta.json`, ready to copy
   into Jellyfin's plugins folder;
-- `dist/taggerfin_1.7.1.0.zip`: the same, zipped.
+- `dist/taggerfin_1.8.0.0.zip`: the same, zipped.
 
 To bump the version, change it in `build.sh` and in the `.csproj` (`AssemblyVersion`, `FileVersion`).
 
@@ -623,6 +631,8 @@ src/Jellyfin.Plugin.TaggerFin/
     UnifyArtistsTask.cs           "TaggerFin: unify artist names" scheduled task
     UndoUnifyTask.cs              "Undo last TaggerFin run" scheduled task
     UnifyAfterScan.cs             runs after each library scan
+    ScanNewFilesTask.cs           "TaggerFin: scan new music files" scheduled task
+    ScanWhenMusicIsAdded.cs       starts that task after songs are added
 tests/TaggerFin.Tests/         xUnit tests: matching, the key, rules text, placeholders, NFO editing
 build.sh                          container build and packaging
 ```

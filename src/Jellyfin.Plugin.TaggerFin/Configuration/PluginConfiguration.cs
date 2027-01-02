@@ -60,6 +60,9 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>The Write tags tab may change music files. Off until you turn it on.</summary>
     public bool TagWritingEnabled { get; set; }
 
+    /// <summary>Read new songs' tags (read only) shortly after they are added, not only at night.</summary>
+    public bool ScanAddedMusic { get; set; } = true;
+
     /// <summary>How long backups of files the Write tags tab changed are kept, in days.</summary>
     public int TagBackupDays { get; set; } = 30;
 
