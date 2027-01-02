@@ -1,6 +1,6 @@
 namespace Jellyfin.Plugin.TaggerFin.Tagging;
 
-/// <summary>The tag fields the Write tags tab can write, and which process each belongs to.</summary>
+/// <summary>The tag fields Write tags can write, and which process each belongs to.</summary>
 public static class TagFields
 {
     public const string ProcessNamesGenres = "NamesGenres";

@@ -57,16 +57,16 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Pause between Discogs requests. Discogs allows 25 a minute without a token, 60 with.</summary>
     public int DiscogsRequestDelayMs { get; set; } = 2500;
 
-    /// <summary>The Write tags tab may change music files. Off until you turn it on.</summary>
+    /// <summary>Write tags may change music files. Off until you turn it on.</summary>
     public bool TagWritingEnabled { get; set; }
 
     /// <summary>Read new songs' tags (read only) shortly after they are added, not only at night.</summary>
     public bool ScanAddedMusic { get; set; } = true;
 
-    /// <summary>How long backups of files the Write tags tab changed are kept, in days.</summary>
+    /// <summary>How long backups of files Write tags changed are kept, in days.</summary>
     public int TagBackupDays { get; set; } = 30;
 
-    /// <summary>Albums written by the Write tags tab, so they are not written again.</summary>
+    /// <summary>Albums written by Write tags, so they are not written again.</summary>
     public List<WrittenAlbum> WrittenAlbums { get; set; } = [];
 
     /// <summary>When the previous automatic run started: albums Jellyfin added after this are "new".</summary>
@@ -139,7 +139,7 @@ public class GenreOverride
     public List<string> Genres { get; set; } = [];
 }
 
-/// <summary>An album the Write tags tab wrote, and by which process.</summary>
+/// <summary>An album Write tags wrote, and by which process.</summary>
 public class WrittenAlbum
 {
     public Guid AlbumId { get; set; }

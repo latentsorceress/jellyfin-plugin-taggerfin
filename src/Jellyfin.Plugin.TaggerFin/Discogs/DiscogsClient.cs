@@ -107,7 +107,7 @@ public sealed partial class DiscogsClient
 
             try
             {
-                File.WriteAllText(CachePath, JsonSerializer.Serialize(_cache));
+                SafeFile.Write(CachePath, JsonSerializer.Serialize(_cache));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -140,8 +140,10 @@ public sealed partial class DiscogsClient
 
                 response = await _httpClientFactory.CreateClient(nameof(DiscogsClient)).SendAsync(request, cancellationToken).ConfigureAwait(false);
             }
-            catch (HttpRequestException ex)
+            catch (Exception ex) when (ex is HttpRequestException
+                || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested))
             {
+                // The second is a timeout: one slow answer must not cancel the whole run.
                 _logger.LogWarning(ex, "Could not reach Discogs");
                 return null;
             }
@@ -173,7 +175,15 @@ public sealed partial class DiscogsClient
                 var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
                 await using (stream.ConfigureAwait(false))
                 {
-                    return await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
+                    try
+                    {
+                        return await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
+                    }
+                    catch (JsonException ex)
+                    {
+                        _logger.LogWarning(ex, "Discogs's answer was not JSON");
+                        return null;
+                    }
                 }
             }
         }

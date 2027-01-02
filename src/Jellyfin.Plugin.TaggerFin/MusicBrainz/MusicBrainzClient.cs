@@ -41,7 +41,6 @@ public sealed class MbArtistRecord
 /// </summary>
 public sealed class MusicBrainzClient
 {
-    private static readonly JsonSerializerOptions CacheJson = new() { WriteIndented = false };
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly ILogger<MusicBrainzClient> _logger;
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -129,8 +128,17 @@ public sealed class MusicBrainzClient
             var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
             await using (stream.ConfigureAwait(false))
             {
-                var dto = await JsonSerializer.DeserializeAsync<MbArtistDto>(stream, cancellationToken: cancellationToken)
-                    .ConfigureAwait(false);
+                MbArtistDto? dto;
+                try
+                {
+                    dto = await JsonSerializer.DeserializeAsync<MbArtistDto>(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
+                }
+                catch (JsonException ex)
+                {
+                    _logger.LogWarning(ex, "MusicBrainz's answer for artist {Mbid} was not JSON", mbid);
+                    return GetCached(mbid);
+                }
+
                 if (dto?.Name is null)
                 {
                     return GetCached(mbid);
@@ -173,10 +181,7 @@ public sealed class MusicBrainzClient
 
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(CachePath)!);
-            var tmp = CachePath + ".tmp";
-            File.WriteAllText(tmp, JsonSerializer.Serialize(snapshot, CacheJson));
-            File.Move(tmp, CachePath, overwrite: true);
+            SafeFile.Write(CachePath, JsonSerializer.Serialize(snapshot));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -205,8 +210,10 @@ public sealed class MusicBrainzClient
             {
                 return await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
             }
-            catch (HttpRequestException ex)
+            catch (Exception ex) when (ex is HttpRequestException
+                || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested))
             {
+                // The second is a timeout: one slow answer must not cancel the whole run.
                 _logger.LogWarning(ex, "Could not reach MusicBrainz at {Url}", url);
                 return null;
             }

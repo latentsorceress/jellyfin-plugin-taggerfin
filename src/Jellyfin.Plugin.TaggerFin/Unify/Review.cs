@@ -22,14 +22,13 @@ public enum RunScope
 /// <summary>
 /// Limits a run to one row of a review list: one rename (<see cref="From"/> → <see cref="To"/>) or
 /// one artist's genres (<see cref="Artist"/>). Everything else is planned and listed as usual, but left alone.
+/// With <see cref="Albums"/> (a check of newly added albums), only those albums are looked at and listed.
 /// </summary>
 public sealed record RunFilter(
     string? From, string? To, string? Artist, bool RulesOnly = false, IReadOnlySet<string>? Artists = null, IReadOnlySet<string>? Froms = null, IReadOnlySet<Guid>? Albums = null)
 {
     /// <summary>True when the run is limited at all.</summary>
     public bool Limited => From is not null || Artist is not null || RulesOnly || Artists is not null || Froms is not null || Albums is not null;
-
-    // Albums: a check of newly added albums. Only these are looked at and listed.
 
     /// <summary>With <see cref="Froms"/>: only renames of these spellings to <see cref="To"/> (a look-alike merge).</summary>
     public bool AllowsRename(string from, string to, bool fromRule) =>
@@ -74,7 +73,6 @@ public sealed class GenreCount
     public List<string>? Flags { get; set; }
 }
 
-/// <summary>One album artist's genres, as listed on the Genres page.</summary>
 /// <summary>A genre the chooser suggests adding, and why.</summary>
 public sealed class GenreSuggestion
 {
@@ -83,6 +81,7 @@ public sealed class GenreSuggestion
     public string Why { get; set; } = string.Empty;
 }
 
+/// <summary>One album artist's genres, as listed on the Genres page.</summary>
 public sealed class GenreReviewItem
 {
     /// <summary>Genres to consider adding (filled in by the chooser only).</summary>

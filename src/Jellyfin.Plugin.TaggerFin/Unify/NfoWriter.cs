@@ -15,12 +15,23 @@ public static class NfoWriter
     private static readonly UTF8Encoding Utf8NoBom = new(false);
 
     /// <summary>
+    /// NFO files often come with downloaded music, so nothing in one may make the server open another file
+    /// or address, or swell in memory: a file with a document type is refused (<see cref="XmlException"/>).
+    /// </summary>
+    internal static XDocument Load(TextReader text, LoadOptions options = LoadOptions.None)
+    {
+        using var reader = XmlReader.Create(text, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
+        return XDocument.Load(reader, options);
+    }
+
+    /// <summary>
     /// The NFO text with these album artists and genres, or null if it already has them.
     /// A null list leaves that field alone. Throws <see cref="XmlException"/> on a file that is not XML.
     /// </summary>
     public static string? Update(string xml, IReadOnlyList<string>? albumArtists, IReadOnlyList<string>? genres)
     {
-        var doc = XDocument.Parse(xml, LoadOptions.PreserveWhitespace);
+        using var text = new StringReader(xml);
+        var doc = Load(text, LoadOptions.PreserveWhitespace);
         var root = doc.Root ?? throw new XmlException("The NFO has no root element.");
         var changed = false;
         if (albumArtists is { Count: > 0 })

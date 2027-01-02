@@ -13,254 +13,6 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Jellyfin.Plugin.TaggerFin.Api;
 
-/// <summary>Request to skip or un-skip one row of a review list.</summary>
-/// <summary>Ticks or unticks every row of a tab that matches its search and filter.</summary>
-public sealed class SkipAllRequest
-{
-    /// <summary>"AlbumArtist" or "Genre".</summary>
-    public string Kind { get; set; } = string.Empty;
-
-    /// <summary>True unticks (skips) them all; false ticks them all.</summary>
-    public bool Skipped { get; set; }
-
-    public string? Search { get; set; }
-
-    public string Show { get; set; } = "all";
-}
-
-public sealed class SkipRequest
-{
-    /// <summary>"AlbumArtist" or "Genre".</summary>
-    public string Kind { get; set; } = string.Empty;
-
-    /// <summary>Album artist rename: old spelling.</summary>
-    public string? From { get; set; }
-
-    /// <summary>Album artist rename: new name.</summary>
-    public string? To { get; set; }
-
-    /// <summary>Genre row: the album artist.</summary>
-    public string? Artist { get; set; }
-
-    public bool Skipped { get; set; }
-}
-
-/// <summary>Request to add or change a manual rule.</summary>
-/// <summary>Merge look-alike album artist names into one.</summary>
-public sealed class MergeRequest
-{
-    /// <summary>The spelling to keep.</summary>
-    public string Keep { get; set; } = string.Empty;
-
-    /// <summary>The spellings to turn into it.</summary>
-    public List<string> Others { get; set; } = [];
-}
-
-public sealed class RuleRequest
-{
-    /// <summary>Left side: the spelling to catch (matched loosely).</summary>
-    public string Variant { get; set; } = string.Empty;
-
-    /// <summary>Right side: the name to show, used exactly.</summary>
-    public string Canonical { get; set; } = string.Empty;
-
-    /// <summary>When editing, the rule's left side before the edit.</summary>
-    public string? Replacing { get; set; }
-}
-
-/// <summary>Request to choose the genres for every album and song of one album artist.</summary>
-public sealed class GenreChoiceRequest
-{
-    public string Artist { get; set; } = string.Empty;
-
-    /// <summary>The genres to use, in order. Empty clears the choice (back to the artist page's genres).</summary>
-    public List<string> Genres { get; set; } = [];
-}
-
-/// <summary>A batch for the Write tags tab.</summary>
-public sealed class TagRequest
-{
-    /// <summary>"NamesGenres" or "Other".</summary>
-    public string Process { get; set; } = string.Empty;
-
-    /// <summary>For "Other": which fields (Artists, Album, Title, Year, Numbers, Cover).</summary>
-    public List<string> Fields { get; set; } = [];
-
-    public List<Guid> AlbumIds { get; set; } = [];
-
-    /// <summary>Must be "WRITE" to write.</summary>
-    public string? Confirm { get; set; }
-}
-
-/// <summary>One album in the Write tags picker.</summary>
-public sealed class TagAlbum
-{
-    public Guid Id { get; set; }
-
-    public string Name { get; set; } = string.Empty;
-
-    public string AlbumArtist { get; set; } = string.Empty;
-
-    public int? Year { get; set; }
-
-    public DateTime? Written { get; set; }
-
-    /// <summary>From the last file scan: files whose tags differ from Jellyfin for this process (null: not scanned).</summary>
-    public int? Differ { get; set; }
-
-    public int Files { get; set; }
-
-    /// <summary>Which fields differ, with file counts, e.g. "AlbumArtists 12, Genres 3".</summary>
-    public string DifferFields { get; set; } = string.Empty;
-
-    /// <summary>album.nfo against Jellyfin: "matches", "differs" or "none".</summary>
-    public string? Nfo { get; set; }
-
-    public DateTime? Scanned { get; set; }
-
-    /// <summary>The album's genres in Jellyfin.</summary>
-    public string[] Genres { get; set; } = [];
-
-    /// <summary>The fields of this process that differ in at least one file.</summary>
-    public List<string> DifferIn { get; set; } = [];
-
-    /// <summary>What TaggerFin would still change in Jellyfin: "AlbumArtists", "Genres" (null: no scan yet).</summary>
-    public List<string>? NeedsUnify { get; set; }
-
-    /// <summary>1990 for 1994; 0 when Jellyfin has no year.</summary>
-    public int Decade => Year is > 0 ? Year.Value / 10 * 10 : 0;
-}
-
-/// <summary>The Write tags filter menu. Ticks in one group widen it; every group with ticks must match.</summary>
-public sealed class TagFilter
-{
-    public List<string> Artists { get; set; } = [];
-
-    public List<string> Genres { get; set; } = [];
-
-    public List<int> Decades { get; set; } = [];
-
-    public List<string> Fields { get; set; } = [];
-
-    /// <summary>"matches", "differs" or "none".</summary>
-    public List<string> Nfo { get; set; } = [];
-
-    public bool Matches(TagAlbum a) =>
-        (Artists.Count == 0 || Artists.Contains(a.AlbumArtist, StringComparer.OrdinalIgnoreCase))
-        && (Genres.Count == 0 || a.Genres.Any(g => Genres.Contains(g, StringComparer.OrdinalIgnoreCase)))
-        && (Decades.Count == 0 || Decades.Contains(a.Decade))
-        && (Fields.Count == 0 || a.DifferIn.Any(Fields.Contains))
-        && (Nfo.Count == 0 || (a.Nfo is not null && Nfo.Contains(a.Nfo)));
-
-    /// <summary>Reads the menu's JSON; null when it is not valid.</summary>
-    public static TagFilter? Parse(string? json)
-    {
-        if (string.IsNullOrWhiteSpace(json))
-        {
-            return new TagFilter();
-        }
-
-        try
-        {
-            return JsonSerializer.Deserialize<TagFilter>(json);
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-    }
-}
-
-/// <summary>One line of the filter menu.</summary>
-public sealed class FilterOption
-{
-    public string Value { get; set; } = string.Empty;
-
-    public int Albums { get; set; }
-}
-
-/// <summary>What the filter menu offers for the current search and view.</summary>
-public sealed class TagFilterOptions
-{
-    public List<FilterOption> Artists { get; set; } = [];
-
-    public List<FilterOption> Genres { get; set; } = [];
-
-    public List<FilterOption> Decades { get; set; } = [];
-
-    public List<FilterOption> Fields { get; set; } = [];
-
-    public List<FilterOption> Nfo { get; set; } = [];
-}
-
-/// <summary>Unsaved mapping text and genres to run it on.</summary>
-public sealed class GenreMapTry
-{
-    public string Text { get; set; } = string.Empty;
-
-    public List<string> Genres { get; set; } = [];
-}
-
-/// <summary>The manual rules as text, for the text editor.</summary>
-public sealed class RulesText
-{
-    public string Text { get; set; } = string.Empty;
-}
-
-/// <summary>A line of the rules text that is not a rule, a note or blank.</summary>
-public sealed class RuleProblem
-{
-    public int Line { get; set; }
-
-    public string Message { get; set; } = string.Empty;
-}
-
-/// <summary>Request to start a run from the settings page.</summary>
-public sealed class RunRequest
-{
-    /// <summary>"AlbumArtists", "Genres" or "Automatic".</summary>
-    public string Scope { get; set; } = string.Empty;
-
-    /// <summary>True changes the library; false previews.</summary>
-    public bool Apply { get; set; }
-
-    /// <summary>Only this rename (with <see cref="To"/>): the old spelling.</summary>
-    public string? From { get; set; }
-
-    public string? To { get; set; }
-
-    /// <summary>Only this album artist's genres.</summary>
-    public string? Artist { get; set; }
-
-    /// <summary>Only what your rules produce: manual renames, genre mapping and genre rules.</summary>
-    public bool RulesOnly { get; set; }
-
-    /// <summary>Genres: only the artists the Genres tab shows with this sub-tab ("show") and search.</summary>
-    public string? Show { get; set; }
-
-    public string? Search { get; set; }
-}
-
-/// <summary>One page of a review list.</summary>
-public sealed class ReviewPage<T>
-{
-    public DateTime? Generated { get; set; }
-
-    public bool Applied { get; set; }
-
-    public int Total { get; set; }
-
-    public int TotalSkipped { get; set; }
-
-    public int Page { get; set; }
-
-    public int PageSize { get; set; }
-
-    public int Pages { get; set; }
-
-    public List<T> Items { get; set; } = [];
-}
-
 /// <summary>Review lists, skips and runs for the settings page. Administrators only.</summary>
 [ApiController]
 [Route("TaggerFin")]
@@ -283,6 +35,8 @@ public class TaggerFinController : ControllerBase
         _libraryManager = libraryManager;
         _tagger = tagger;
     }
+
+    private static Plugin Settings => Plugin.Instance!;
 
     private static PluginConfiguration Config => Plugin.Instance!.Configuration;
 
@@ -389,74 +143,58 @@ public class TaggerFinController : ControllerBase
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public ActionResult Skip([FromBody] SkipRequest request)
     {
-        var plugin = Plugin.Instance!;
-        var cfg = plugin.Configuration;
         if (string.Equals(request.Kind, "AlbumArtist", StringComparison.OrdinalIgnoreCase)
             && !string.IsNullOrEmpty(request.From) && !string.IsNullOrEmpty(request.To))
         {
-            cfg.SkippedAlbumArtistRenames.RemoveAll(r => r.From == request.From && r.To == request.To);
-            if (request.Skipped)
-            {
-                cfg.SkippedAlbumArtistRenames.Add(new SkippedRename { From = request.From, To = request.To });
-            }
+            SkipRenames([(request.From, request.To)], request.Skipped);
         }
         else if (string.Equals(request.Kind, "Genre", StringComparison.OrdinalIgnoreCase)
                  && !string.IsNullOrEmpty(request.Artist))
         {
-            cfg.SkippedGenreArtists.RemoveAll(a => string.Equals(a, request.Artist, StringComparison.OrdinalIgnoreCase));
-            if (request.Skipped)
-            {
-                cfg.SkippedGenreArtists.Add(request.Artist);
-            }
+            SkipGenres([request.Artist], request.Skipped);
         }
         else
         {
             return BadRequest("Kind must be AlbumArtist (with From and To) or Genre (with Artist).");
         }
 
-        plugin.SaveConfiguration();
         return NoContent();
     }
 
-    /// <summary>Ticks or unticks every row matching the tab's search and filter, on every page. Returns how many.</summary>
+    private static void SkipRenames(HashSet<(string From, string To)> renames, bool skip) => Settings.Change(c =>
+        c.SkippedAlbumArtistRenames =
+        [
+            .. c.SkippedAlbumArtistRenames.Where(r => !renames.Contains((r.From, r.To))),
+            .. skip ? renames.Select(r => new SkippedRename { From = r.From, To = r.To }) : [],
+        ]);
+
+    private static void SkipGenres(IReadOnlyCollection<string> artists, bool skip) => Settings.Change(c =>
+        c.SkippedGenreArtists =
+        [
+            .. c.SkippedGenreArtists.Except(artists, StringComparer.OrdinalIgnoreCase),
+            .. skip ? artists.Distinct(StringComparer.OrdinalIgnoreCase) : [],
+        ]);
+
+    /// <summary>Ticks or unticks every row matching the list's search and filter, on every page. Returns how many.</summary>
     [HttpPost("SkipAll")]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public ActionResult<int> SkipAll([FromBody] SkipAllRequest request)
     {
-        var plugin = Plugin.Instance!;
-        var cfg = plugin.Configuration;
-        int count;
         if (string.Equals(request.Kind, "AlbumArtist", StringComparison.OrdinalIgnoreCase))
         {
-            var rows = AlbumArtists(1, AllRows, request.Search, request.Show).Value!.Items;
-            var keys = rows.Select(r => (r.From, r.To)).ToHashSet();
-            cfg.SkippedAlbumArtistRenames.RemoveAll(r => keys.Contains((r.From, r.To)));
-            if (request.Skipped)
-            {
-                cfg.SkippedAlbumArtistRenames.AddRange(rows.Select(r => new SkippedRename { From = r.From, To = r.To }));
-            }
-
-            count = rows.Count;
+            var renames = AlbumArtists(1, AllRows, request.Search, request.Show).Value!.Items.Select(r => (r.From, r.To)).ToHashSet();
+            SkipRenames(renames, request.Skipped);
+            return renames.Count;
         }
-        else if (string.Equals(request.Kind, "Genre", StringComparison.OrdinalIgnoreCase))
+
+        if (string.Equals(request.Kind, "Genre", StringComparison.OrdinalIgnoreCase))
         {
-            var rows = Genres(1, AllRows, request.Search, request.Show).Value!.Items;
-            var artists = new HashSet<string>(rows.Select(r => r.Artist), StringComparer.OrdinalIgnoreCase);
-            cfg.SkippedGenreArtists.RemoveAll(artists.Contains);
-            if (request.Skipped)
-            {
-                cfg.SkippedGenreArtists.AddRange(artists);
-            }
-
-            count = rows.Count;
-        }
-        else
-        {
-            return BadRequest("Kind must be AlbumArtist or Genre.");
+            var artists = Genres(1, AllRows, request.Search, request.Show).Value!.Items.Select(r => r.Artist).ToList();
+            SkipGenres(artists, request.Skipped);
+            return artists.Count;
         }
 
-        plugin.SaveConfiguration();
-        return count;
+        return BadRequest("Kind must be AlbumArtist or Genre.");
     }
 
     /// <summary>One page of manual rules, in the order they are written.</summary>
@@ -476,18 +214,15 @@ public class TaggerFinController : ControllerBase
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public ActionResult SaveRule([FromBody] RuleRequest request)
     {
-        var plugin = Plugin.Instance!;
         try
         {
-            plugin.Configuration.ManualAliases = RuleText.Upsert(
-                plugin.Configuration.ManualAliases, request.Variant, request.Canonical, request.Replacing);
+            Settings.Change(c => c.ManualAliases = RuleText.Upsert(c.ManualAliases, request.Variant, request.Canonical, request.Replacing));
         }
         catch (ArgumentException ex)
         {
             return BadRequest(ex.Message);
         }
 
-        plugin.SaveConfiguration();
         return NoContent();
     }
 
@@ -496,9 +231,7 @@ public class TaggerFinController : ControllerBase
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public ActionResult DeleteRule([FromQuery] string variant)
     {
-        var plugin = Plugin.Instance!;
-        plugin.Configuration.ManualAliases = RuleText.Remove(plugin.Configuration.ManualAliases, variant);
-        plugin.SaveConfiguration();
+        Settings.Change(c => c.ManualAliases = RuleText.Remove(c.ManualAliases, variant));
         return NoContent();
     }
 
@@ -523,9 +256,7 @@ public class TaggerFinController : ControllerBase
             return BadRequest(problems.Select(p => new RuleProblem { Line = p.Line, Message = p.Message }).ToList());
         }
 
-        var plugin = Plugin.Instance!;
-        plugin.Configuration.ManualAliases = (body.Text ?? string.Empty).Replace("\r\n", "\n", StringComparison.Ordinal);
-        plugin.SaveConfiguration();
+        Settings.Change(c => c.ManualAliases = (body.Text ?? string.Empty).Replace("\r\n", "\n", StringComparison.Ordinal));
         return NoContent();
     }
 
@@ -550,9 +281,7 @@ public class TaggerFinController : ControllerBase
             return BadRequest(problems.Select(p => new RuleProblem { Line = p.Line, Message = p.Message }).ToList());
         }
 
-        var plugin = Plugin.Instance!;
-        plugin.Configuration.GenreMapText = (body.Text ?? string.Empty).Replace("\r\n", "\n", StringComparison.Ordinal);
-        plugin.SaveConfiguration();
+        Settings.Change(c => c.GenreMapText = (body.Text ?? string.Empty).Replace("\r\n", "\n", StringComparison.Ordinal));
         return NoContent();
     }
 
@@ -565,13 +294,8 @@ public class TaggerFinController : ControllerBase
     [HttpGet("Genres/All")]
     public ActionResult<List<GenreCount>> AllGenres()
     {
-        var map = new GenreMap(Config.GenreMapText, Config.CapitaliseGenres, Config.SplitJoinedGenres, Config.FixNumberGenres);
-        var genres = _libraryManager.GetItemList(new InternalItemsQuery
-        {
-            IncludeItemTypes = [BaseItemKind.MusicAlbum],
-            Recursive = true,
-            IsVirtualItem = false,
-        }).SelectMany(a => a.Genres.Distinct(StringComparer.Ordinal))
+        var map = Map();
+        var genres = _tagger.Albums().SelectMany(a => a.Genres.Distinct(StringComparer.Ordinal))
             .GroupBy(g => g, StringComparer.Ordinal)
             .Select(g => new GenreCount { Name = g.Key, Albums = g.Count(), MapsTo = [.. map.Apply([g.Key])] })
             .OrderByDescending(g => g.Albums).ThenBy(g => g.Name, StringComparer.OrdinalIgnoreCase)
@@ -603,12 +327,8 @@ public class TaggerFinController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public ActionResult<GenreReviewItem> GenreChoice(string artist)
     {
-        var albums = _libraryManager.GetItemList(new InternalItemsQuery
-        {
-            IncludeItemTypes = [BaseItemKind.MusicAlbum],
-            Recursive = true,
-            IsVirtualItem = false,
-        }).OfType<MusicAlbum>()
+        var allAlbums = _tagger.Albums();
+        var albums = allAlbums
             .Where(a => a.AlbumArtists.Count > 0 && string.Equals(a.AlbumArtists[0], artist, StringComparison.OrdinalIgnoreCase))
             .ToList();
         if (albums.Count == 0)
@@ -617,7 +337,6 @@ public class TaggerFinController : ControllerBase
         }
 
         var name = albums[0].AlbumArtists[0];
-        var allAlbums = _tagger.Albums();
         var chosen = Config.GenreOverrides.FirstOrDefault(o => string.Equals(o.Artist, name, StringComparison.OrdinalIgnoreCase));
         var page = _libraryManager.GetArtist(name)?.Genres ?? [];
         var item = Choice(name, null, chosen?.Genres ?? []);
@@ -718,16 +437,13 @@ public class TaggerFinController : ControllerBase
             return BadRequest("Artist is required.");
         }
 
-        var genres = request.Genres.Select(g => g.Trim()).Where(g => g.Length > 0)
+        var genres = (request.Genres ?? []).Select(g => g?.Trim() ?? string.Empty).Where(g => g.Length > 0)
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        var plugin = Plugin.Instance!;
-        plugin.Configuration.GenreOverrides.RemoveAll(o => string.Equals(o.Artist, request.Artist, StringComparison.OrdinalIgnoreCase));
-        if (genres.Count > 0)
-        {
-            plugin.Configuration.GenreOverrides.Add(new GenreOverride { Artist = request.Artist, Genres = genres });
-        }
-
-        plugin.SaveConfiguration();
+        Settings.Change(c => c.GenreOverrides =
+        [
+            .. c.GenreOverrides.Where(o => !string.Equals(o.Artist, request.Artist, StringComparison.OrdinalIgnoreCase)),
+            .. genres.Count > 0 ? new[] { new GenreOverride { Artist = request.Artist, Genres = genres } } : [],
+        ]);
         return NoContent();
     }
 
@@ -754,7 +470,6 @@ public class TaggerFinController : ControllerBase
             only = new RunFilter(null, null, request.Artist);
             scope = RunScope.Genres;
         }
-
         else if (scope == RunScope.Genres && request.Apply && !string.IsNullOrEmpty(request.Show))
         {
             // Apply on a Genres sub-tab covers just the artists in it (and the search), so batches stay targeted.
@@ -776,7 +491,7 @@ public class TaggerFinController : ControllerBase
         return Accepted(_unifier.Status);
     }
 
-    /// <summary>The Write tags tab's state: whether it is on, the tag library, and what is running, waiting and just finished.</summary>
+    /// <summary>The state of Write tags: whether it is on, the tag library, and what is running, waiting and just finished.</summary>
     [HttpGet("Tags/Status")]
     public ActionResult<object> TagStatus() => new
     {
@@ -798,18 +513,18 @@ public class TaggerFinController : ControllerBase
     public ActionResult CancelTagJob([FromQuery] string id) =>
         _tagger.Cancel(id) ? NoContent() : Conflict("That job already finished, or can't be stopped.");
 
-    /// <summary>Turns the Write tags tab on or off.</summary>
+    /// <summary>Turns Write tags on or off.</summary>
     [HttpPost("Tags/Enable")]
     public ActionResult EnableTags([FromQuery] bool enabled, [FromQuery] int? backupDays)
     {
-        var plugin = Plugin.Instance!;
-        plugin.Configuration.TagWritingEnabled = enabled;
-        if (backupDays is > 0)
+        Settings.Change(c =>
         {
-            plugin.Configuration.TagBackupDays = backupDays.Value;
-        }
-
-        plugin.SaveConfiguration();
+            c.TagWritingEnabled = enabled;
+            if (backupDays is > 0)
+            {
+                c.TagBackupDays = Math.Min(backupDays.Value, 3650);
+            }
+        });
         return NoContent();
     }
 
@@ -930,24 +645,20 @@ public class TaggerFinController : ControllerBase
             return Conflict("A run is going. Merge again when it finishes.");
         }
 
-        var plugin = Plugin.Instance!;
-        var cfg = plugin.Configuration;
         try
         {
-            foreach (var o in others)
+            Settings.Change(c =>
             {
-                // Replaces any rule that already catches this spelling.
-                cfg.ManualAliases = RuleText.Upsert(cfg.ManualAliases, o, request.Keep, null);
-
-                cfg.SkippedAlbumArtistRenames.RemoveAll(r => r.From == o);
-            }
+                // Each replaces any rule that already catches this spelling.
+                c.ManualAliases = others.Aggregate(c.ManualAliases, (rules, o) => RuleText.Upsert(rules, o, request.Keep, null));
+                c.SkippedAlbumArtistRenames = [.. c.SkippedAlbumArtistRenames.Where(r => !others.Contains(r.From))];
+            });
         }
         catch (ArgumentException ex)
         {
             return BadRequest(ex.Message);
         }
 
-        plugin.SaveConfiguration();
         var only = new RunFilter(null, request.Keep, null, Froms: others.ToHashSet(StringComparer.Ordinal));
         return _unifier.StartInBackground(RunScope.AlbumArtists, true, only)
             ? Accepted(_unifier.Status)
@@ -991,9 +702,7 @@ public class TaggerFinController : ControllerBase
     [HttpPost("Tags/Forget")]
     public ActionResult ForgetWritten([FromQuery] Guid albumId, [FromQuery] string process)
     {
-        var plugin = Plugin.Instance!;
-        plugin.Configuration.WrittenAlbums.RemoveAll(w => w.AlbumId == albumId && w.Process == process);
-        plugin.SaveConfiguration();
+        Settings.Change(c => c.WrittenAlbums = [.. c.WrittenAlbums.Where(w => w.AlbumId != albumId || w.Process != process)]);
         return NoContent();
     }
 
@@ -1078,19 +787,7 @@ public class TaggerFinController : ControllerBase
         || (text is not null && (text.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase)
             || NameNormalizer.Key(text).Contains(NameNormalizer.Key(search), StringComparison.Ordinal)));
 
-    private static ReviewFile<T>? Read<T>(string path)
-    {
-        try
-        {
-            return System.IO.File.Exists(path)
-                ? JsonSerializer.Deserialize<ReviewFile<T>>(System.IO.File.ReadAllText(path))
-                : null;
-        }
-        catch (Exception ex) when (ex is IOException or JsonException)
-        {
-            return null;
-        }
-    }
+    private static ReviewFile<T>? Read<T>(string path) => SafeFile.ReadJson<ReviewFile<T>>(path);
 
     private static bool Show(string show, bool skipped) => show switch
     {

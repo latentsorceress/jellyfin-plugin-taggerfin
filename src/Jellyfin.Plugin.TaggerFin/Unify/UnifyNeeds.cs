@@ -16,24 +16,9 @@ public sealed class UnifyNeeds
 
     private static string FilePath => Path.Combine(Plugin.Instance!.DataFolderPath, "needs-unify.json");
 
-    public static UnifyNeeds Load()
-    {
-        try
-        {
-            return File.Exists(FilePath) ? JsonSerializer.Deserialize<UnifyNeeds>(File.ReadAllText(FilePath)) ?? new() : new();
-        }
-        catch (Exception ex) when (ex is IOException or JsonException)
-        {
-            return new();
-        }
-    }
+    public static UnifyNeeds Load() => SafeFile.ReadJson<UnifyNeeds>(FilePath) ?? new();
 
-    public void Save()
-    {
-        var tmp = FilePath + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(this));
-        File.Move(tmp, FilePath, overwrite: true);
-    }
+    public void Save() => SafeFile.Write(FilePath, JsonSerializer.Serialize(this));
 
     /// <summary>
     /// Takes in a run. Fields the run worked out for the whole library are replaced; for the others

@@ -3,7 +3,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.TaggerFin.Tagging;
 
-/// <summary>One thing the Write tags tab is doing, will do, or did since Jellyfin started.</summary>
+/// <summary>One thing Write tags is doing, will do, or did since Jellyfin started.</summary>
 public sealed class TagJob
 {
     public string Id { get; } = Guid.NewGuid().ToString("N");

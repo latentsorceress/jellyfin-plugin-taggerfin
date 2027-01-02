@@ -1,9 +1,11 @@
 using Jellyfin.Plugin.TaggerFin.Tagging;
+using Jellyfin.Plugin.TaggerFin.Unify;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Audio;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Model.Tasks;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.TaggerFin.Tasks;
 
@@ -55,15 +57,19 @@ public sealed class ScanWhenMusicIsAdded : IHostedService, IDisposable
     private readonly ILibraryManager _libraryManager;
     private readonly ITaskManager _taskManager;
     private readonly FileTagger _tagger;
+    private readonly TagUnifier _unifier;
     private readonly AddedSongs _added;
+    private readonly ILogger<ScanWhenMusicIsAdded> _logger;
     private readonly Timer _timer;
 
-    public ScanWhenMusicIsAdded(ILibraryManager libraryManager, ITaskManager taskManager, FileTagger tagger, AddedSongs added)
+    public ScanWhenMusicIsAdded(ILibraryManager libraryManager, ITaskManager taskManager, FileTagger tagger, TagUnifier unifier, AddedSongs added, ILogger<ScanWhenMusicIsAdded> logger)
     {
         _libraryManager = libraryManager;
         _taskManager = taskManager;
         _tagger = tagger;
+        _unifier = unifier;
         _added = added;
+        _logger = logger;
         _timer = new Timer(_ => Start());
     }
 
@@ -93,16 +99,28 @@ public sealed class ScanWhenMusicIsAdded : IHostedService, IDisposable
         }
     }
 
+    /// <summary>Running or waiting: marking the added songs then would narrow that scan, maybe the nightly one, to just them.</summary>
+    private bool ScanTaskIsGoing() =>
+        _taskManager.ScheduledTasks.Any(t => t.ScheduledTask is ScanNewFilesTask && t.State != TaskState.Idle);
+
     private void Start()
     {
-        // While a library scan or another scan is going, more may still come: look again later.
-        if (_libraryManager.IsScanRunning || _tagger.IsScanning)
+        // An exception that leaves a timer takes the whole server down.
+        try
         {
-            _timer.Change(Quiet, Timeout.InfiniteTimeSpan);
-            return;
-        }
+            // While a library scan, another scan or a run is going, more may still come: look again later.
+            if (_libraryManager.IsScanRunning || _tagger.IsScanning || _unifier.IsRunning || ScanTaskIsGoing())
+            {
+                _timer.Change(Quiet, Timeout.InfiniteTimeSpan);
+                return;
+            }
 
-        _added.MarkDue();
-        _taskManager.QueueIfNotRunning<ScanNewFilesTask>();
+            _added.MarkDue();
+            _taskManager.QueueIfNotRunning<ScanNewFilesTask>();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "TaggerFin could not start the scan of added music; the nightly scan will cover it");
+        }
     }
 }

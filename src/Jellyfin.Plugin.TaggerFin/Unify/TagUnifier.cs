@@ -29,7 +29,7 @@ public sealed class JournalEntry
 /// <summary>
 /// Runs the unification: reads music items from Jellyfin's database, looks their artists up on
 /// MusicBrainz, and gives every credit the artist's canonical name.
-/// Only Jellyfin's database changes; music files and NFO files are never written.
+/// Changes Jellyfin's database and, if that setting is on, existing album.nfo files. Music files are never written here.
 /// </summary>
 public sealed class TagUnifier
 {
@@ -38,6 +38,10 @@ public sealed class TagUnifier
     private const string FieldGenres = "Genres";
 
     private static readonly JsonSerializerOptions JournalJson = new() { WriteIndented = true };
+
+    /// <summary>An NFO in another encoding is left alone, rather than saved with its accents lost.</summary>
+    private static readonly UTF8Encoding StrictUtf8 = new(false, throwOnInvalidBytes: true);
+
     private static readonly char[] IdSeparators = ['/', ';', ','];
 
     private readonly ILibraryManager _libraryManager;
@@ -88,32 +92,57 @@ public sealed class TagUnifier
     }
 
     /// <summary>The automatic run: after a library scan, or from Scheduled Tasks. Follows the Dry run setting.</summary>
-    public Task RunAsync(IProgress<double> progress, CancellationToken cancellationToken) =>
-        RunAsync(RunScope.Automatic, null, progress, cancellationToken);
+    public async Task RunAsync(IProgress<double> progress, CancellationToken cancellationToken)
+    {
+        while (!await RunAsync(RunScope.Automatic, null, null, progress, cancellationToken).ConfigureAwait(false))
+        {
+            // A scan's check is short and changes nothing: wait for it rather than skip this run.
+            if (Status is not { Running: true, Scope: nameof(RunScope.Check) })
+            {
+                return;
+            }
+
+            await Task.Delay(TimeSpan.FromSeconds(3), cancellationToken).ConfigureAwait(false);
+        }
+    }
 
     /// <summary>
     /// Runs one scope. <paramref name="apply"/> true changes the library and false only previews,
     /// whatever the Dry run setting says; null follows the setting.
+    /// Limited to some rows of a review list when <paramref name="only"/> is given.
     /// Returns false when another run is already going.
     /// </summary>
-    public Task<bool> RunAsync(RunScope scope, bool? apply, IProgress<double> progress, CancellationToken cancellationToken) =>
-        RunAsync(scope, apply, null, progress, cancellationToken);
-
-    /// <summary>As above, limited to one row of a review list when <paramref name="only"/> is given.</summary>
     public async Task<bool> RunAsync(RunScope scope, bool? apply, RunFilter? only, IProgress<double> progress, CancellationToken cancellationToken)
     {
-        if (!await _running.WaitAsync(0, cancellationToken).ConfigureAwait(false))
+        if (!TryBegin(scope, apply, out var dryRun))
         {
             _logger.LogInformation("TaggerFin is already running; skipping this run");
             return false;
         }
 
-        var dryRun = scope == RunScope.Check || (apply.HasValue ? !apply.Value : Plugin.Instance!.Configuration.DryRun);
+        await RunBegunAsync(scope, dryRun, only, progress, cancellationToken).ConfigureAwait(false);
+        return true;
+    }
+
+    /// <summary>Claims the one run there can be, and shows it as running. <see cref="RunBegunAsync"/> must follow.</summary>
+    private bool TryBegin(RunScope scope, bool? apply, out bool dryRun)
+    {
+        dryRun = scope == RunScope.Check || (apply.HasValue ? !apply.Value : Plugin.Instance!.Configuration.DryRun);
+        if (!_running.Wait(0))
+        {
+            return false;
+        }
+
         lock (_statusLock)
         {
             _status = new RunStatus { Running = true, Scope = scope.ToString(), Apply = !dryRun, Started = DateTime.Now };
         }
 
+        return true;
+    }
+
+    private async Task RunBegunAsync(RunScope scope, bool dryRun, RunFilter? only, IProgress<double> progress, CancellationToken cancellationToken)
+    {
         var tracked = new Progress<double>(p =>
         {
             lock (_statusLock)
@@ -164,8 +193,6 @@ public sealed class TagUnifier
             _status.Message = message;
             _status.Progress = 100;
         }
-
-        return true;
     }
 
     /// <summary>
@@ -201,7 +228,7 @@ public sealed class TagUnifier
     /// <summary>A started run whose result nobody awaits (the settings page polls <see cref="Status"/>).</summary>
     public bool StartInBackground(RunScope scope, bool apply, RunFilter? only = null)
     {
-        if (IsRunning)
+        if (!TryBegin(scope, apply, out var dryRun))
         {
             return false;
         }
@@ -210,7 +237,7 @@ public sealed class TagUnifier
         {
             try
             {
-                await RunAsync(scope, apply, only, new Progress<double>(), CancellationToken.None).ConfigureAwait(false);
+                await RunBegunAsync(scope, dryRun, only, new Progress<double>(), CancellationToken.None).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
@@ -622,7 +649,7 @@ public sealed class TagUnifier
         }
 
         var applied = 0;
-        var failed = 0;
+        var failedItems = new HashSet<Guid>();
         NfoResult? nfoResult = null;
         if (toApply.Count > 0)
         {
@@ -645,7 +672,13 @@ public sealed class TagUnifier
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
-                    failed++;
+                    // Not saved, so Jellyfin must not go on showing it as changed.
+                    failedItems.Add(item.Id);
+                    foreach (var (_, entry) in group)
+                    {
+                        SetField(item, entry.Field, entry.Before);
+                    }
+
                     _logger.LogError(ex, "TaggerFin could not update {Item}", item.Name);
                 }
 
@@ -655,6 +688,7 @@ public sealed class TagUnifier
                 }
             }
 
+            toApply = toApply.Where(p => !failedItems.Contains(p.Item.Id)).ToList();
             if (cfg.WriteNfoFiles)
             {
                 // Each changed album's album.nfo gets the fields this run changed on it.
@@ -672,7 +706,8 @@ public sealed class TagUnifier
             if (doAlbumArtists)
             {
                 EnsureArtistEntities(
-                    renames.Where(kv => !skippedRenames.Contains(kv.Key) && only.AllowsRename(kv.Key.From, kv.Key.To, kv.Value.Source == ResolveSource.Manual)).Select(kv => kv.Key).Select(k => k.To).Distinct(StringComparer.Ordinal),
+                    renames.Where(kv => !skippedRenames.Contains(kv.Key) && only.AllowsRename(kv.Key.From, kv.Key.To, kv.Value.Source == ResolveSource.Manual))
+                        .Select(kv => kv.Key.To).Distinct(StringComparer.Ordinal),
                     canonical,
                     resolver);
             }
@@ -681,12 +716,12 @@ public sealed class TagUnifier
         // 5. Review lists for the settings page, and the report.
         if (only.Albums is not null)
         {
-            await AddToReviewsAsync(renames, genreReview, genreCounts, cancellationToken).ConfigureAwait(false);
+            AddToReviews(renames, genreReview, genreCounts);
         }
 
         if (doAlbumArtists && only.Albums is null)
         {
-            await WriteReviewAsync(AlbumArtistReviewPath, new ReviewFile<AlbumArtistReviewItem>
+            WriteReview(AlbumArtistReviewPath, new ReviewFile<AlbumArtistReviewItem>
             {
                 Generated = started,
                 Applied = !dryRun && !single,
@@ -697,7 +732,7 @@ public sealed class TagUnifier
                         From = r.Key.From, To = r.Key.To, Source = r.Value.Source.ToString(), Credits = r.Value.Count,
                     })
                     .ToList(),
-            }, cancellationToken).ConfigureAwait(false);
+            });
         }
 
         if (doGenres && only.Albums is null)
@@ -710,12 +745,12 @@ public sealed class TagUnifier
                     .ToList();
             }
 
-            await WriteReviewAsync(GenreReviewPath, new ReviewFile<GenreReviewItem>
+            WriteReview(GenreReviewPath, new ReviewFile<GenreReviewItem>
             {
                 Generated = started,
                 Applied = !dryRun && !single,
                 Items = genreReview.Values.OrderBy(g => g.Artist, StringComparer.OrdinalIgnoreCase).ToList(),
-            }, cancellationToken).ConfigureAwait(false);
+            });
         }
 
         // Which albums still need unify.
@@ -745,38 +780,40 @@ public sealed class TagUnifier
             return $"Checked: {needs.Describe(only.Albums)}.";
         }
 
-        if (scope == RunScope.Automatic)
-        {
-            // The first automatic run only sets the starting point: nothing counts as new yet.
-            cfg.NewAlbumsSinceUtc = startedUtc;
-        }
-
-        var report = (nfoResult is { } nr ? nr.Describe() + Environment.NewLine : string.Empty) + BuildReport(newAlbumsOnly ? (newAlbums, toApply.Count) : null, scope, unknownsSkipped, skippedRenames, songsAligned, dryRun, started, artistEntities.Count, albums.Count, tracks.Count, mbids.Count, canonical.Count,
-            unreachable, notFound, renames, plan.Count, applied, failed, resolver, journalPath);
+        var report = (nfoResult is { } nr ? nr.Describe() + Environment.NewLine : string.Empty) + BuildReport(
+            newAlbumsOnly ? (newAlbums, toApply.Count) : null, scope, unknownsSkipped, skippedRenames, songsAligned, dryRun, started,
+            artistEntities.Count, albums.Count, tracks.Count, mbids.Count, canonical.Count,
+            unreachable, notFound, renames, plan.Count, applied, failedItems.Count, resolver, journalPath);
         await File.WriteAllTextAsync(Path.Combine(DataFolder, "last-run-report.txt"), report, cancellationToken).ConfigureAwait(false);
-        cfg.LastRunReport = Truncate(report, 200);
-        plugin.SaveConfiguration();
+        plugin.Change(c =>
+        {
+            c.LastRunReport = Truncate(report, 200);
+            if (scope == RunScope.Automatic)
+            {
+                // The first automatic run only sets the starting point: nothing counts as new yet.
+                c.NewAlbumsSinceUtc = startedUtc;
+            }
+        });
 
         _logger.LogInformation(
             "TaggerFin finished: {Scope}, {Changes} field changes planned, {Applied} items updated, {Failed} failed (dry run: {DryRun})",
-            scope, plan.Count, applied, failed, dryRun);
+            scope, plan.Count, applied, failedItems.Count, dryRun);
         progress.Report(100);
         return dryRun
             ? $"Preview done: {plan.Count} changes would be made." + (newAlbumsOnly ? $" Applied {toApply.Count} to {newAlbums} new albums." : string.Empty)
-            : $"Done: {plan.Count} changes on {applied} items" + (failed > 0 ? $", {failed} failed." : ".");
+            : $"Done: {toApply.Count} changes on {applied} items" + (failedItems.Count > 0 ? $", {failedItems.Count} failed." : ".");
     }
 
     /// <summary>
     /// Puts what a few new albums bring onto the two pages' lists. Rows already there stay as the last
     /// full run counted them.
     /// </summary>
-    private static async Task AddToReviewsAsync(
+    private static void AddToReviews(
         Dictionary<(string From, string To), (int Count, ResolveSource Source)> renames,
         Dictionary<string, GenreReviewItem> genreReview,
-        Dictionary<string, Dictionary<string, int>> genreCounts,
-        CancellationToken cancellationToken)
+        Dictionary<string, Dictionary<string, int>> genreCounts)
     {
-        if (ReadReview<AlbumArtistReviewItem>(AlbumArtistReviewPath) is { } names)
+        if (SafeFile.ReadJson<ReviewFile<AlbumArtistReviewItem>>(AlbumArtistReviewPath) is { } names)
         {
             var added = renames.Where(r => !names.Items.Any(i => i.From == r.Key.From && i.To == r.Key.To))
                 .Select(r => new AlbumArtistReviewItem { From = r.Key.From, To = r.Key.To, Source = r.Value.Source.ToString(), Credits = r.Value.Count })
@@ -786,11 +823,11 @@ public sealed class TagUnifier
                 names.Items = names.Items.Concat(added)
                     .OrderBy(i => i.To, StringComparer.OrdinalIgnoreCase).ThenBy(i => i.From, StringComparer.OrdinalIgnoreCase).ToList();
                 names.Applied = false;
-                await WriteReviewAsync(AlbumArtistReviewPath, names, cancellationToken).ConfigureAwait(false);
+                WriteReview(AlbumArtistReviewPath, names);
             }
         }
 
-        if (ReadReview<GenreReviewItem>(GenreReviewPath) is { } genres)
+        if (SafeFile.ReadJson<ReviewFile<GenreReviewItem>>(GenreReviewPath) is { } genres)
         {
             var rows = genres.Items.ToDictionary(i => i.Artist, StringComparer.OrdinalIgnoreCase);
             var changed = false;
@@ -815,29 +852,12 @@ public sealed class TagUnifier
             {
                 genres.Items = rows.Values.OrderBy(g => g.Artist, StringComparer.OrdinalIgnoreCase).ToList();
                 genres.Applied = false;
-                await WriteReviewAsync(GenreReviewPath, genres, cancellationToken).ConfigureAwait(false);
+                WriteReview(GenreReviewPath, genres);
             }
         }
     }
 
-    private static ReviewFile<T>? ReadReview<T>(string path)
-    {
-        try
-        {
-            return File.Exists(path) ? JsonSerializer.Deserialize<ReviewFile<T>>(File.ReadAllText(path)) : null;
-        }
-        catch (Exception ex) when (ex is IOException or JsonException)
-        {
-            return null;
-        }
-    }
-
-    private static async Task WriteReviewAsync<T>(string path, ReviewFile<T> review, CancellationToken cancellationToken)
-    {
-        var tmp = path + ".tmp";
-        await File.WriteAllTextAsync(tmp, JsonSerializer.Serialize(review), cancellationToken).ConfigureAwait(false);
-        File.Move(tmp, path, overwrite: true);
-    }
+    private static void WriteReview<T>(string path, ReviewFile<T> review) => SafeFile.Write(path, JsonSerializer.Serialize(review));
 
     /// <summary>Restores the values recorded in the newest real-run journal, and switches back to dry run.</summary>
     public async Task<string> UndoLastRunAsync(IProgress<double> progress, CancellationToken cancellationToken)
@@ -859,7 +879,7 @@ public sealed class TagUnifier
             }
 
             // Stop the next library scan from re-applying what is being undone.
-            plugin.Configuration.DryRun = true;
+            plugin.Change(c => c.DryRun = true);
 
             var entries = JsonSerializer.Deserialize<List<JournalEntry>>(
                 await File.ReadAllTextAsync(latest, cancellationToken).ConfigureAwait(false)) ?? [];
@@ -903,8 +923,7 @@ public sealed class TagUnifier
             var msg = $"Undo of {Path.GetFileName(latest)} at {DateTime.Now:yyyy-MM-dd HH:mm}: restored {restored} fields, " +
                       $"skipped {skipped} that had changed since or whose item is gone" +
                       (nfoRestored > 0 ? $", put back {nfoRestored} album.nfo files" : string.Empty) + ". Dry run is back on.";
-            plugin.Configuration.LastRunReport = msg;
-            plugin.SaveConfiguration();
+            plugin.Change(c => c.LastRunReport = msg);
             _logger.LogInformation("TaggerFin: {Message}", msg);
             Log("Undo", "Undo the last run", msg, undoStarted);
             progress.Report(100);
@@ -924,7 +943,7 @@ public sealed class TagUnifier
             : $"album.nfo files: {Written} updated (old copies kept), {Unchanged} already matched, {Missing} albums have none (left alone), {Failed} failed.";
     }
 
-    /// <summary>Space used by preview reports, undo records (with their album.nfo backups), for the Settings tab.</summary>
+    /// <summary>Space used by preview reports, undo records (with their album.nfo backups), for the settings page.</summary>
     public static object StorageUsage()
     {
         static long Size(string dir) => Directory.Exists(dir)
@@ -971,7 +990,7 @@ public sealed class TagUnifier
 
             if (runsOlderThanDays is { } days && Directory.Exists(JournalFolder))
             {
-                var cutoff = DateTime.Now.AddDays(-Math.Max(0, days));
+                var cutoff = DateTime.Now.AddDays(-Math.Clamp(days, 0, 36500));
                 foreach (var f in Directory.GetFiles(JournalFolder, "run-*.json").Where(f => File.GetLastWriteTime(f) < cutoff))
                 {
                     freed += new FileInfo(f).Length;
@@ -1029,7 +1048,7 @@ public sealed class TagUnifier
 
             try
             {
-                var text = await File.ReadAllTextAsync(file, cancellationToken).ConfigureAwait(false);
+                var text = await File.ReadAllTextAsync(file, StrictUtf8, cancellationToken).ConfigureAwait(false);
                 var updated = NfoWriter.Update(text, albumArtists, genres);
                 if (updated is null)
                 {
@@ -1039,7 +1058,7 @@ public sealed class TagUnifier
 
                 if (!preview)
                 {
-                    var copy = Path.Combine(NfoBackupFolder, backup, file.TrimStart(Path.DirectorySeparatorChar));
+                    var copy = SafeFile.CopyPath(Path.Combine(NfoBackupFolder, backup), file);
                     Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
                     if (!File.Exists(copy))
                     {
@@ -1051,7 +1070,7 @@ public sealed class TagUnifier
 
                 written++;
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or XmlException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or XmlException or DecoderFallbackException)
             {
                 failed++;
                 _logger.LogWarning("TaggerFin could not update {File}: {Error}", file, ex.Message);
@@ -1073,7 +1092,7 @@ public sealed class TagUnifier
         var count = 0;
         foreach (var copy in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
         {
-            var original = Path.DirectorySeparatorChar + Path.GetRelativePath(root, copy);
+            var original = SafeFile.OriginalPath(root, copy, OperatingSystem.IsWindows());
             try
             {
                 File.Copy(copy, original, overwrite: true);
@@ -1100,13 +1119,15 @@ public sealed class TagUnifier
         var cfg = plugin.Configuration;
         var started = DateTime.Now;
         var chosen = new HashSet<string>(cfg.GenreOverrides.Where(o => o.Genres.Count > 0).Select(o => o.Artist), StringComparer.OrdinalIgnoreCase);
+        var everyArtist = cfg.OverrideAlbumGenresFromArtist || cfg.CapitaliseGenres || cfg.SplitJoinedGenres || cfg.FixNumberGenres
+            || !string.IsNullOrWhiteSpace(cfg.GenreMapText);
         var skippedGenres = new HashSet<string>(cfg.SkippedGenreArtists, StringComparer.OrdinalIgnoreCase);
         var albums = Query(BaseItemKind.MusicAlbum).OfType<MusicAlbum>()
             .Where(a => a.AlbumArtists.Count > 0)
             .Select(a =>
             {
                 var artist = a.AlbumArtists[0];
-                var genres = !skippedGenres.Contains(artist) && (chosen.Contains(artist) || cfg.OverrideAlbumGenresFromArtist || !string.IsNullOrWhiteSpace(cfg.GenreMapText) || cfg.CapitaliseGenres || cfg.SplitJoinedGenres || cfg.FixNumberGenres) ? a.Genres : null;
+                var genres = !skippedGenres.Contains(artist) && (everyArtist || chosen.Contains(artist)) ? a.Genres : null;
                 return (a, (IReadOnlyList<string>?)a.AlbumArtists, (IReadOnlyList<string>?)genres);
             })
             .ToList();
@@ -1116,9 +1137,10 @@ public sealed class TagUnifier
         var result = await WriteNfoAsync(albums, BackupName(name), preview, cancellationToken).ConfigureAwait(false);
         if (!preview)
         {
-            // So the Write tags tab shows the NFO files as they are now, without a full file scan.
+            // So Write tags shows the NFO files as they are now, without a full file scan.
             _tagger.RefreshNfo(albums.Select(a => a.Item1));
         }
+
         if (!preview && result.Written > 0)
         {
             // An empty journal, so "Undo last TaggerFin run" puts these files back.
@@ -1127,8 +1149,7 @@ public sealed class TagUnifier
         }
 
         var message = (preview ? "NFO preview: " : "NFO files written: ") + result.Describe();
-        cfg.LastRunReport = $"{started:yyyy-MM-dd HH:mm} {message}";
-        plugin.SaveConfiguration();
+        plugin.Change(c => c.LastRunReport = $"{started:yyyy-MM-dd HH:mm} {message}");
         _logger.LogInformation("TaggerFin: {Message}", message);
         progress.Report(100);
         return message;
@@ -1259,21 +1280,21 @@ public sealed class TagUnifier
         sb.AppendLine(CultureInfo.InvariantCulture, $"Library: {artists} artists, {albums} albums, {tracks} tracks.");
         sb.AppendLine(CultureInfo.InvariantCulture, $"MusicBrainz: {resolvedIds} of {ids} artist IDs resolved; {notFound.Count} not found; {unreachable.Count} unreachable.");
         sb.AppendLine(dryRun
-            ? $"Would change {planned} fields. Turn off dry run to apply them."
+            ? $"Would change {planned} fields. Press Apply to make them."
             : $"Changed {planned} fields on {applied} items; {failed} items failed.");
         if (newAlbums is { } n)
         {
             sb.AppendLine(CultureInfo.InvariantCulture, $"New albums since the last scan: {n.Albums}; applied {n.Changes} changes to them and their songs.");
         }
 
-        sb.AppendLine(CultureInfo.InvariantCulture, $"Skipped: {skippedRenames.Count} renames you ticked, {unknownsSkipped} changes involving unknown/placeholder names.");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"Skipped: {skippedRenames.Count} renames you unticked, {unknownsSkipped} changes involving unknown/placeholder names.");
         sb.AppendLine(CultureInfo.InvariantCulture, $"Songs whose album artist differed from their album's, set to the album's: {songsAligned}.");
         sb.AppendLine(CultureInfo.InvariantCulture, $"Per-item list: {journalPath}");
         sb.AppendLine();
 
         if (scope == RunScope.Genres)
         {
-            sb.AppendLine("Genre changes per album artist are listed on the Genres page.");
+            sb.AppendLine("Genre changes per album artist are listed under Unify › Genres.");
             return sb.ToString();
         }
 

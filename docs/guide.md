@@ -44,8 +44,8 @@ name wins over whatever each album says.
 |---|---|
 | Album artist of **albums** | Yes: set to the artist's MusicBrainz name |
 | Album artist of **songs** | Yes: set to their album's album artist, when the album has exactly one (setting *Songs take their album's album artist*) |
-| **Artist** field of songs ("feat." credits etc.) | **Never.** The code refuses to plan such a change. |
-| Genres | From the *Genres* tab's *Apply* (all, or one artist); your genre rules and [genre mapping](#genre-mapping) also reach new albums after each scan. Artist-page genres only with *Use the artist page's genres* on. |
+| **Artist** field of songs ("feat." credits etc.) | **Never by Unify**: the code refuses to plan such a change. In music files, only by *Write tags › Other fields*, if you tick **Artist**. |
+| Genres | From *Apply* under *Unify › Genres* (all, or one artist); your genre rules and [genre mapping](#genre-mapping) also reach new albums after each scan. Artist-page genres only with *Use the artist page's genres* on. |
 | `album.nfo` files | The `<albumartist>` and `<genre>` lines of files that already exist, when *Update album.nfo files* is on. Everything else in them is kept; the old file is kept for Undo. No new NFO files are made. |
 | Music files | Only by [Write tags](#write-tags), which is off until you turn it on |
 | `artist.nfo`, images | **Never** |
@@ -114,48 +114,61 @@ the artist's English alias instead (`Joe Hisaishi`). (Setting *Prefer English na
 
 1. Open **Dashboard › Plugins › My Plugins › TaggerFin**. It opens on **Unify**; go to **Album artists** there.
 2. Press **Preview**. Nothing changes; the plugin works out the renames. The first preview is slow
-   (see [MusicBrainz and speed](#musicbrainz-and-speed)); progress shows above the tabs.
+   (see [MusicBrainz and speed](#musicbrainz-and-speed)); progress shows at the top of the page.
 3. Go through the list. Every rename is ticked; **untick** the ones you don't want. Use the search box
    and the *All / Ticked / Unticked* filter to find things.
 4. For a different name than MusicBrainz's, press **Custom name…** on that row and type the name you
    want, or press **Keep old spelling**. That saves a [manual rule](#manual-rules) and adds its renames
    to the list, ticked.
 5. Press **Apply**. That renames album artists in Jellyfin, except the skipped ones.
-6. Optionally do the same on the **Genres** tab. Press **Choose genres…** on an artist to pick their
+6. Optionally do the same under **Unify › Genres**. Press **Choose genres…** on an artist to pick their
    genres from those already on their albums.
-7. Press **Write NFO files** on the Album artists tab once, so changes applied before *Update album.nfo
-   files* existed reach the files too.
-8. Untick **Dry run** on the **Settings** tab if you want the automatic runs after each library scan
+7. Untick **Dry run** under **Settings** if you want the automatic runs after each library scan
    to keep re-applying the names everywhere. (With it ticked, they refresh the report and apply only
    to newly added albums.)
-9. If anything looks wrong, run **Undo last TaggerFin run** (see [Undo](#undo)).
+8. If anything looks wrong, run **Undo last TaggerFin run** (see [Undo](#undo)).
 
 ## The settings page
 
-The page has five tabs: **Unify** (with *Overview*, *Album artists*, *Genres* and *Look-alikes*), **Write tags**,
-**Rules**, **Log** and **Settings**. Numbers in brackets say how much there is to do.
+Five sections: **Unify**, **Write tags**, **Rules**, **Log** and **Settings**. Anything running shows
+above them all, with a progress bar.
 
-**Album artists**: every rename the last album-artist run found:
+### Unify
+
+Changes names and genres in Jellyfin. It has four parts; a number in brackets says how much there is to do.
+
+#### Overview
+
+The albums whose album artist or genres TaggerFin would change, as of the last scan. *Scan* checks again and
+changes nothing; *Fix names* and *Fix genres* open the lists below.
+
+#### Album artists
+
+Every rename the last album-artist run found:
 
 | Apply | Old spelling | Becomes | How it matched | Credits | |
 |---|---|---|---|---|---|
 | ☑ | Tarja Turunen | Tarja | Name | 149 | Custom name… |
 
-**Look-alikes** flags album artist names Jellyfin keeps as separate artists
-although they look like one: *same* (equal apart from case, accents, punctuation or spaces, such as
-*Charli XCX* / *Charli xcx* or *Static-X* / *Static‐X* with a typographic hyphen) and *near* (a letter
-or two apart in names of six letters or more, such as *Sabaton* / *Sabbaton*; check these, they can be
-different artists; names differing only in a digit, like *blink-182* / *blink-183*, are not paired).
-Each shows its album counts; **Merge into this** (after a confirm) does the whole merge: it saves the manual rules
-that turn the other spellings into that one (so new albums follow), re-ticks those renames if you had
-unticked them, and applies just those renames now, NFO files included. Undo can put it back.
-
-It also has **Write NFO files**, which puts the album artists Jellyfin has now into every existing
+**Write NFO files** puts the album artists Jellyfin has now into every existing
 `album.nfo` (and genres for artists with a genre rule, or for everyone when genres are included in
-automatic runs). Use it once for changes applied earlier. Afterwards, the Write tags tab's
-*album.nfo* column is refreshed for those albums without a full file scan.
+automatic runs). Use it once for changes applied earlier. Afterwards, the *album.nfo* column
+under Write tags is refreshed for those albums without a full file scan.
 
-**MusicBrainz's top two.** Until you choose genres for an artist, their row on the Genres tab shows the
+#### Genres
+
+Three views let you work in batches: **Not done** (no genres chosen,
+but the artist page or mapping would change something), **Chosen, not applied** (you chose genres
+and some albums don't have them yet) and **Applied** (chosen, and every album has them), plus *All
+artists* and *Unticked*. **Apply in a view applies only the artists in it** (and in your search).
+Each row is one album artist, with the genres their albums and songs would get (from your genre rule,
+marked *Your choice*, or else from the artist's Jellyfin page), the genres on their albums now with
+how many albums have each, and how many albums and songs would change. **Choose genres…** opens a list of
+every genre on that artist's albums, most common first, with a box each; tick the ones you want,
+add any other, and *Save*. That makes a genre rule and runs a preview. *Use the artist page's
+genres* removes the rule.
+
+**MusicBrainz's top two.** Until you choose genres for an artist, their row shows the
 two genres MusicBrainz's community votes for most, cleaned up by your genre settings and mapping (so
 the mapping can add a third, like *Metal* for *Death Metal*). **Use these** saves them as your choice;
 *Choose genres…* opens with the same ones ticked. Nothing changes in Jellyfin until you *Apply*.
@@ -168,32 +181,22 @@ like *Rock* or *Metal*, don't count; shown when at least three of them have it, 
 similar artists"*). Click one to add it, ticked; whatever your mapping adds to it comes along too. The *Add
 another genre* box lists the genres already in your library, most used first, and narrows as you type.
 
-**Genres**: three sub-tabs, so you can work in targeted batches: **Not done** (no genres chosen,
-but the artist page or mapping would change something), **Chosen, not applied** (you chose genres
-and some albums don't have them yet) and **Applied** (chosen, and every album has them), plus *All
-artists* and *Unticked*. **Apply on a sub-tab applies only the artists in it** (and in your search).
-Each row shows every album artist, the genres their albums and songs would get (from your genre rule,
-marked *Your choice*, or else from the artist's Jellyfin page), the genres on their albums now with
-how many albums have each, and how many albums and songs would change. The filter shows *Would
-change* (default), *Your choices*, *All artists* or *Unticked*. **Choose genres…** opens a list of
-every genre on that artist's albums, most common first, with a box each; tick the ones you want,
-add any other, and *Save*. That makes a genre rule and runs a preview. *Use the artist page's
-genres* removes the rule.
+#### Look-alikes
 
-**Rules**: two parts.
-- *Album artist rules*: your [manual rules](#manual-rules), as a **Table** (20 a page, search, *Edit*,
-  *Delete*, a form to add one) or in the **Text editor**: a large code editor with line numbers, the
-  current line highlighted, notes (`#`) dimmed, Tab for indent and Ctrl+S to save. Each line is
-  checked as you type; a bad line turns its number red and is listed below with the reason (click
-  it to jump there). Saving is refused until every line is a rule, a note or blank.
-- *Genre rules*: one row per artist you chose genres for, with *Edit* (the same chooser) and
-  *Delete*, and a box to start one for any album artist.
+Album artist names that Jellyfin keeps as separate artists
+although they look like one: *same* (equal apart from case, accents, punctuation or spaces, such as
+*Charli XCX* / *Charli xcx* or *Static-X* / *Static‐X* with a typographic hyphen) and *near* (a letter
+or two apart in names of six letters or more, such as *Sabaton* / *Sabbaton*; check these, they can be
+different artists; names differing only in a digit, like *blink-182* / *blink-183*, are not paired).
+Each shows its album counts; **Merge into this** (after a confirm) does the whole merge: it saves the manual rules
+that turn the other spellings into that one (so new albums follow), re-ticks those renames if you had
+unticked them, and applies just those renames now, NFO files included. Undo can put it back.
 
-**Settings**: the options below, and the full report of the last run.
+#### Working with the lists
 
-On both list tabs:
+Both lists (*Album artists* and *Genres*) work the same way:
 
-- **Custom name…** (Album artists tab) opens a small dialog filled in from that row: the old spelling,
+- **Custom name…** (*Album artists* only) opens a small dialog filled in from that row: the old spelling,
   and MusicBrainz's name for you to change. A **drop-down of the names your rules already use** lets
   another spelling join an existing one (pick `(hed) p.e.` for `(hed) Planet Earth`), and the name box
   suggests every album artist as you type. **Save rule** saves what you typed; **Keep old spelling**
@@ -202,32 +205,75 @@ On both list tabs:
 - **Apply** boxes start ticked. Unticking one is saved at once, and every later run, manual or
   automatic, leaves that rename (or that artist's genres) alone. Tick it again to let it apply.
   Unticked rows stay in the list, struck through.
-- **Preview** reruns that tab's part in dry-run mode and refreshes the list. **Apply** runs it for
-  real, after asking. Each tab's runs cover only that tab: *Apply* on *Album artists* never touches
+- **Preview** reruns that list's part in dry-run mode and refreshes the list. **Apply** runs it for
+  real, after asking. Each list's runs cover only that list: *Apply* on *Album artists* never touches
   genres, and *Apply* on *Genres* never renames anyone.
 - **Paging**: 20 rows a page by default (10, 50 or 100 on request), with first/previous/next/last.
 - **Search** matches names loosely (the same key as the matching, so `hed pe` finds `(həd) p.e.`), and
-  on the Genres tab also genre names.
+  under *Genres* also genre names.
 - The line above the list says when the list was made and whether that run was a preview or applied.
 
-## Settings
+### Write tags
+
+Copies what Jellyfin has into your music files. See [Write tags](#write-tags).
+
+### Rules
+
+Three parts.
+- *Album artist rules*: your [manual rules](#manual-rules), as a **Table** (20 a page, search, *Edit*,
+  *Delete*, a form to add one) or in the **Text editor**: a large code editor with line numbers, the
+  current line highlighted, notes (`#`) dimmed, Tab for indent and Ctrl+S to save. Each line is
+  checked as you type; a bad line turns its number red and is listed below with the reason (click
+  it to jump there). Saving is refused until every line is a rule, a note or blank.
+- *Genre rules*: one row per artist you chose genres for, with *Edit* (the same chooser) and
+  *Delete*, and a box to start one for any album artist.
+- *Genre mapping*: renames and additions for genre names. See [Genre mapping](#genre-mapping).
+
+### Log
+
+What TaggerFin did, newest first: scans, previews, applies, writes, undos and purges, with the result
+and, for writes, every album. It keeps the last 500 or so.
+
+### Settings
+
+**Automatic runs**
 
 | Setting | Default | What it does |
 |---|---|---|
 | **Dry run** | on | Only writes a report and a list of planned changes. Nothing in the library changes. |
 | **Run after every library scan** | on | Runs at the end of each library scan. A scan reads the files' tags back in and would bring old spellings back; this re-applies the names. With dry run on, it refreshes the report (and applies to new albums, below). |
 | **Apply to new albums automatically** | on | After each library scan, albums Jellyfin added since the previous scan (and their songs) get your rules, unticked skips and genre rules straight away, even with dry run on. Existing albums still change only when you press Apply. These changes get their own journal (`run-…-newalbums.json`), so Undo can take back just them. The first scan after installing only sets the starting point. |
+| **Scan new music files when they are added** | on | Finds which new albums need unify and which need tags (changes nothing), about two minutes after the last song is added. See [When it runs](#when-it-runs). |
 | **Update album.nfo files** | on | When a run changes an album, its existing `album.nfo` gets the new `<albumartist>` (and `<genre>`) lines. The old file is copied to `nfo-backups/` first, and Undo puts it back. |
-| **Songs take their album's album artist** | on | Each song on an album with **one** album artist gets exactly that album artist, so the album never shows two. Albums Jellyfin lists under several album artists (soundtracks, splits) are left song by song. Only the album artist is copied; a song's **Artist** field is never touched. Songs not inside an album keep their own (unified) album artist. |
+
+**Artist names**
+
+| Setting | Default | What it does |
+|---|---|---|
+| **Artist name source** | MusicBrainz | Where names come from. See [Discogs names](#discogs-names). |
 | **Prefer English names** | on | Uses the English alias when MusicBrainz's main name isn't in Latin script. |
 | **Match MusicBrainz aliases** | on | Step 4 of the matching. Turn it off to match only on IDs, main names and your rules. |
 | **Skip unknowns** | on | Never renames to or from placeholder artists (`[unknown]`, `[no artist]`, `Unknown Artist`, an empty name…), and never sets a genre list made only of placeholders (`Unknown`, `Other`…). A band whose name starts with "The" (The Unknown) is never treated as a placeholder. |
+| **Songs take their album's album artist** | on | Each song on an album with **one** album artist gets exactly that album artist, so the album never shows two. Albums Jellyfin lists under several album artists (soundtracks, splits) are left song by song. Only the album artist is copied; a song's **Artist** field is never touched. Songs not inside an album keep their own (unified) album artist. |
+
+**Genres**
+
+| Setting | Default | What it does |
+|---|---|---|
 | **Capitalise lower-case genres** | on | A genre written all in lower case gets capitals: *melodic death metal* → *Melodic Death Metal*, *post-punk* → *Post-Punk*. Genres with any capital already (*J-Pop*, *EBM*) are left alone. A rename in the genre mapping wins. |
+| **Split genres joined into one** | on | *Rock; Metal* or *Rock\|Pop* becomes separate genres. Only `;` and `\|` split. |
+| **Fix genres that are only a number** | on | Old ID3 codes such as *17* become their name (*Rock*); a number that isn't a known code is dropped. |
 | **Use the artist page's genres** | on | Replace each album's own genres with those on its album artist's Jellyfin page (unless you chose genres for that artist), with the [genre mapping](#genre-mapping) applied. Off, albums keep their own genres, with the mapping applied. |
-| **Scan new music files when they are added** | on | Finds which new albums need unify and which need tags (changes nothing), about two minutes after the last song is added. See [When it runs](#when-it-runs). |
 | **Artist page genres in automatic runs** | off | With *Use the artist page's genres* on, runs after a library scan also apply the artist page's genres. Your genre rules and genre mapping reach automatic runs either way. This fights any other tool that manages genres (such as a beets genre job). |
+
+**MusicBrainz and Discogs**
+
+| Setting | Default | What it does |
+|---|---|---|
 | **MusicBrainz server** | `https://musicbrainz.org` | Point it at a mirror if you run one. |
 | **Delay between MusicBrainz requests** | 1100 ms | The public server allows one request a second. Lower it only for your own mirror. |
+| **Discogs token** | none | Lets TaggerFin search Discogs by name, and raises the request limit. |
+| **Delay between Discogs requests** | 2500 ms | 1000 ms is fine with a token. |
 | **Reuse fetched artists for** | 30 days | How long a MusicBrainz answer is cached before it is fetched again. |
 
 ## Manual rules
@@ -249,19 +295,19 @@ old spelling => Name to show
 - **One rule per spelling.** Adding a rule whose left side catches the same names as an existing one
   replaces it.
 - **Saving fills the Apply list.** Adding, editing or saving rules (table, *Custom name…*, text
-  editor) runs a preview, so the Album artists tab lists the rule's renames, ticked. Nothing changes
+  editor) runs a preview, so *Unify › Album artists* lists the rule's renames, ticked. Nothing changes
   until you press *Apply* (all, or per row). Deleting a rule changes nothing by itself; names it
   already set stay until you change them.
 
 Three ways to make one:
 
-1. **Custom name…** on a row of the *Album artists* tab: the quickest, filled in for you, with a
+1. **Custom name…** on a row under *Unify › Album artists*: the quickest, filled in for you, with a
    drop-down of names your rules already use.
-2. The form at the top of the **Rules** tab: type both sides and press *Add rule* (or Enter).
-3. **Edit** on the *Rules* tab, to change either side of an existing rule.
-4. The **Text editor** on the *Rules* tab, to write or paste many at once.
+2. The form at the top of **Rules**: type both sides and press *Add rule* (or Enter).
+3. **Edit** under *Rules*, to change either side of an existing rule.
+4. The **Text editor** under *Rules*, to write or paste many at once.
 
-The **How manual rules work** link on the Rules tab explains this in a pop-up.
+The **How manual rules work** link under Rules explains this in a pop-up.
 
 **To keep a spelling** MusicBrainz disagrees with, put the same name on both sides. That is what
 *Keep old spelling* does.
@@ -277,15 +323,15 @@ Examples:
 Rules are kept in the plugin's settings file as plain lines, `old spelling => Name to show`. Lines
 starting with `#` are notes; the table and the text editor both keep them.
 
-**Genre rules** are separate: *artist => these genres*, made with *Choose genres…* (Genres tab) or on
-the Rules tab's *Genre rules* part. The artist is matched exactly as Jellyfin shows the album artist,
+**Genre rules** are separate: *artist => these genres*, made with *Choose genres…* (*Unify › Genres*) or under
+*Rules › Genre rules*. The artist is matched exactly as Jellyfin shows the album artist,
 after the album artist rules have done their work. A genre rule wins over the artist page's genres and
 is never treated as a placeholder by *Skip unknowns*.
 
 ## Genre mapping
 
 Rules for genre *names*, applied to every album and song whose genres TaggerFin handles. On the
-**Rules** tab, under **Genre mapping**, in the same code editor as album artist rules:
+**Rules › Genre mapping**, in the same code editor as album artist rules:
 
 ```
 # rename: these genres, in any case, become that
@@ -309,7 +355,7 @@ grunge, alternative => +Rock
   into (green). Click a genre to add a rename line for it. **Try it** shows the result for any
   genres you type, using the unsaved text.
 - **Save** checks every line (bad ones are refused and marked red) and runs a Genres preview, so
-  the Genres tab lists what the mapping changes, ticked. Press **Apply** there (all, or per row), or
+  *Unify › Genres* lists what the mapping changes, ticked. Press **Apply** there (all, or per row), or
   untick artists you don't want. New albums get the mapping automatically after each scan.
 - **In *Choose genres…*,** ticking a genre the mapping covers adds the mapped genre to the same list,
   ticked and marked *from rule* (tick *Melodic Death Metal* and *Metal* appears). Untick it if you
@@ -338,10 +384,10 @@ rules, mappings and applies, into each file's own tags, so other players and tag
 names. It is **off** until you tick *I understand this changes my music files* and press *Turn on
 writing tags*; *Turn writing tags off* at the bottom turns it off again.
 
-**Where things stand.** *Scan* looks at both halves and changes nothing:
+**Scan.** *Scan* looks at both halves and changes nothing:
 
 - **Needs unify**: albums whose album artist or genres in Jellyfin TaggerFin would change. It also
-  refreshes the lists on the Album artists and Genres tabs, where you apply them. **Unify ›
+  refreshes the lists under **Unify**, where you apply them. **Unify ›
   Overview** lists these albums.
 - **Needs tags**: albums whose files differ from what Jellyfin has now, and in which fields, and whether
   `album.nfo` matches.
@@ -356,9 +402,6 @@ only cover albums read so far. Preview also works with writing off; only Write n
 and undos go one at a time and wait in line. A scan runs beside them; the two are never in the same
 album at once. You can cancel anything that is waiting and stop a scan, but a write that started always
 finishes its batch. Restarting Jellyfin empties the queue.
-
-The **Log** tab lists what TaggerFin did, newest first: scans, previews, applies, writes, undos
-and purges, with the result and, for writes, every album. It keeps the last 500 or so.
 
 **Two processes**, chosen at the top, tracked separately:
 
@@ -468,17 +511,17 @@ Settings › **Storage** shows what the plugin keeps and lets you delete it:
 - **Undo records older than N days**: real runs' records (`journal/run-*.json`) and their album.nfo
   backups. Undo goes newest first, so the runs left can still be undone; the deleted ones can't.
 
-Write tags backups have their own Purge buttons on the Write tags tab.
+Write tags backups have their own Purge buttons under *Write tags › Batches*.
 
 ## When it runs
 
 - **After every library scan**, if that setting is on.
-- **From the settings page**: *Preview* and *Apply* on the Album artists and Genres tabs, or
-  *Save and run the automatic run now* on the Settings tab.
+- **From the settings page**: *Preview* and *Apply* under Unify, or *Save and run the automatic run now*
+  under Settings.
 - **From Scheduled Tasks**: *TaggerFin: unify artist names* is the automatic run.
 - **On a timer**, if you add a trigger to that task under Scheduled Tasks (none by default).
 
-*TaggerFin: scan new music files* is a separate task that does the same as *Scan* on the Write tags tab,
+*TaggerFin: scan new music files* is a separate task that does the same as the *Scan* button,
 and like it changes nothing. It runs:
 
 - **about two minutes after songs are added** (a setting). It looks only at the albums those songs are in.
@@ -512,7 +555,7 @@ config folder:
 |---|---|
 | `musicbrainz-artists.json` | Cached MusicBrainz answers. Safe to delete; it is rebuilt (slowly). |
 | `last-run-report.txt` | The full report of the last run. |
-| `review-albumartists.json`, `review-genres.json` | The lists the two tabs show. Rebuilt by every run of that kind. |
+| `review-albumartists.json`, `review-genres.json` | The lists under *Unify › Album artists* and *Genres*. Rebuilt by every run of that kind. |
 | `journal/dryrun-*.json` | What each dry run would have changed. Safe to delete. |
 | `journal/run-*.json` | What each real run changed. **Keep these** if you may want to undo. |
 | `journal/run-*.undone.json` | Runs that have been undone. |
@@ -568,7 +611,7 @@ run, then *Apply* again.
 spellings. The red line numbers and the list under the editor say which.
 
 **"A run is already going."** Only one run happens at a time, including the automatic one after a
-library scan. Wait for the progress line above the tabs to finish.
+library scan. Wait for the one at the top of the page to finish.
 
 ## Build from source
 
@@ -633,29 +676,37 @@ policy). You can use it with an admin API key too:
 ```
 src/Jellyfin.Plugin.TaggerFin/
   Plugin.cs                       plugin entry, settings page registration
-  PluginServiceRegistrator.cs     registers the MusicBrainz client and the unifier
-  Api/TaggerFinController.cs   review lists, skips, rules, genre rules and runs for the settings page
+  PluginServiceRegistrator.cs     registers the plugin's services
+  Api/
+    TaggerFinController.cs        the API behind the settings page
   Configuration/
     PluginConfiguration.cs        settings and their defaults
-    configPage.html               settings page: tabs, review lists, rules editor, genre chooser
-  MusicBrainz/MusicBrainzClient.cs   paced, cached MusicBrainz artist lookups
+    configPage.html               the settings page
+  MusicBrainz/
+    MusicBrainzClient.cs          paced, cached artist lookups
+  Discogs/
+    DiscogsClient.cs              paced, cached artist names
   Unify/
+    TagUnifier.cs                 reads the library, plans, applies, journals, undoes
+    ArtistResolver.cs             name → artist matching
     NameNormalizer.cs             the loose comparison key
-    ArtistResolver.cs             name → artist matching (pure logic, unit-tested)
-    TagUnifier.cs                 reads the library, plans, applies, journals, writes NFOs, undoes
-    GenreMap.cs                   genre renames, capitalising and word-based additions
-    (Tagging/FileTagger.cs        Write tags: scan, preview, backup, write, check, undo)
-    (Tagging/TagFields.cs         which fields each process writes; the after-write check)
-    (Discogs/DiscogsClient.cs     paced, cached Discogs artist names)
-    NfoWriter.cs                  edits <albumartist>/<genre> in album.nfo, keeping the rest
+    LookAlikes.cs                 names that look like one artist
+    GenreMap.cs                   genre renames, capitalising and additions
+    RuleText.cs                   adds, edits, deletes and checks rules as text
+    NfoWriter.cs                  edits <albumartist> and <genre> in album.nfo
     Review.cs                     review list types, run scopes, placeholder names
-    RuleText.cs                   adds, edits, deletes and checks manual rules in their text form
+    UnifyNeeds.cs                 which albums need unify, as of the last scan
+    ActionLog.cs                  the log
+  Tagging/
+    FileTagger.cs                 scan, preview, backup, write, check, undo
+    TagFields.cs                  which fields each process writes; the after-write check
+    TagQueue.cs                   what is running, waiting and done
   Tasks/
-    UnifyArtistsTask.cs           "TaggerFin: unify artist names" scheduled task
-    UndoUnifyTask.cs              "Undo last TaggerFin run" scheduled task
+    UnifyArtistsTask.cs           "TaggerFin: unify artist names"
+    ScanNewFilesTask.cs           "TaggerFin: scan new music files"
+    UndoUnifyTask.cs              "Undo last TaggerFin run"
     UnifyAfterScan.cs             runs after each library scan
-    ScanNewFilesTask.cs           "TaggerFin: scan new music files" scheduled task
-    ScanWhenMusicIsAdded.cs       starts that task after songs are added
-tests/TaggerFin.Tests/         xUnit tests: matching, the key, rules text, placeholders, NFO editing
+    ScanWhenMusicIsAdded.cs       starts the file scan after songs are added
+tests/TaggerFin.Tests/            xUnit tests
 build.sh                          container build and packaging
 ```

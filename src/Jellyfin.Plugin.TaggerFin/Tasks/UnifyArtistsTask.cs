@@ -18,7 +18,7 @@ public class UnifyArtistsTask : IScheduledTask
     public string Key => "TaggerFinRun";
 
     public string Description =>
-        "Gives every artist credit the artist's MusicBrainz name. In dry run (the default) it only writes a report.";
+        "Gives every album artist one name and tidies genres in Jellyfin. In dry run (the default) it changes only newly added albums, if that setting is on.";
 
     public string Category => "Library";
 

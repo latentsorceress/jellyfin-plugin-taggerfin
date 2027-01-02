@@ -23,7 +23,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Reads and writes music file tags (Write tags tab only). Shipped in the plugin folder. -->
+    <!-- Reads and writes music file tags (Write tags only). Shipped in the plugin folder. -->
     <PackageReference Include="TagLibSharp" Version="2.3.0" />
   </ItemGroup>
 

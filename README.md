@@ -8,7 +8,7 @@ one artist. It also suggests good genres for each artist, and lets you decide wh
 
 It starts in preview mode: you see every change before anything happens, and you can undo it afterward.
 
-![The Genres tab, with two MusicBrainz genres suggested for each artist](docs/genres.png)
+![Unify › Genres, with two MusicBrainz genres suggested for each artist](docs/genres.png)
 
 *Screenshots use a small made-up library.*
 
@@ -18,6 +18,7 @@ It starts in preview mode: you see every change before anything happens, and you
 
 - One name per artist, taken from MusicBrainz, however each album spells it.
 - Your own rules win. Prefer *Tarja Turunen* to MusicBrainz's *Tarja*? Add a rule.
+- The overview lists the albums that still need work.
 - Look-alike names, such as *Static-X* typed with two different hyphens, are listed so you can merge them.
 - If a name could mean two artists, TaggerFin leaves it alone and tells you.
 - Songs keep their own artist credits, "feat." and all.
@@ -35,13 +36,20 @@ It starts in preview mode: you see every change before anything happens, and you
 - Copies what Jellyfin has into your music files, so other players see it too.
 - Filter albums by artist, genre, decade or what differs, then preview every change, file by file.
 - Each file is backed up first and checked afterward, and a batch can be undone.
+- Progress bars show what is running and what is waiting.
 
-![Filtering albums on the Write tags tab](docs/filters.png)
+**Keeping up with new music**
+
+- New albums are scanned a couple of minutes after you add them, and again each night.
+- A scan tells you which albums need unify and which need tags. It changes nothing.
+- A log keeps track of everything TaggerFin did.
+
+![Filtering albums under Write tags](docs/filters.png)
 
 **On your phone**
 
 <p>
-  <img src="docs/phone-genres.png" width="32%" alt="The Genres tab on a phone">
+  <img src="docs/phone-genres.png" width="32%" alt="Unify › Genres on a phone">
   <img src="docs/phone-chooser.png" width="32%" alt="Choosing genres on a phone">
   <img src="docs/phone-filters.png" width="32%" alt="The filter menu on a phone">
 </p>
@@ -79,7 +87,7 @@ You need Jellyfin 12.4, and podman or docker to build the plugin.
    A large library can take hours; later runs only look up new artists.
 2. Untick any rename you don't want, or press **Custom name…** to pick another name.
 3. Press **Apply**.
-4. Do the same on **Genres**. *All artists* shows everyone, with their suggestions.
+4. Do the same under **Unify › Genres**. *All artists* shows everyone, with their suggestions.
 
 Changed your mind? Run **Undo last TaggerFin run** under **Dashboard › Scheduled Tasks**.
 

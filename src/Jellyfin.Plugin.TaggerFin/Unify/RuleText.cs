@@ -1,6 +1,6 @@
 namespace Jellyfin.Plugin.TaggerFin.Unify;
 
-/// <summary>One manual rule as the Rules tab shows it.</summary>
+/// <summary>One manual rule as the Rules page shows it.</summary>
 public sealed class ManualRule
 {
     public string Variant { get; set; } = string.Empty;

@@ -9,7 +9,7 @@
     <div data-role="content">
         <div class="content-primary">
             <h2 class="sectionTitle">TaggerFin</h2>
-            <p class="au-muted"><b>Unify</b> gives artists one name and tidies genres, in Jellyfin only. <b>Write tags</b> copies the result into your music files, if you turn it on.</p>
+            <p class="au-muted"><b>Unify</b> gives each artist one name and tidies genres in Jellyfin. <b>Write tags</b> copies the result into your music files, if you turn it on.</p>
 
             <style>
                 #TaggerFinConfigPage .au-tabs { display:flex; gap:.5em; margin:1em 0 1.5em; border-bottom:1px solid rgba(255,255,255,.15); }
@@ -27,15 +27,15 @@
                 #TaggerFinConfigPage .au-muted { opacity:.65; font-size:.9em; }
                 #TaggerFinConfigPage .au-status { margin:0 0 1em; }
                 #TaggerFinConfigPage .au-status:empty { display:none; }
-                #TaggerFinConfigPage .au-pills { display:flex; gap:.5em; margin:0 0 1.2em; overflow-x:auto; }
+                #TaggerFinConfigPage .au-pills { display:flex; gap:.5em; margin:1.2em 0; overflow-x:auto; }
                 #TaggerFinConfigPage .au-pills[hidden] { display:none; }
                 #TaggerFinConfigPage .au-pill { flex:none; padding:.4em 1em; border-radius:2em; border:1px solid rgba(255,255,255,.25); background:none; color:inherit; font:inherit; cursor:pointer; }
                 #TaggerFinConfigPage .au-pill.active { background:#00a4dc; border-color:#00a4dc; color:#000; }
                 #TaggerFinConfigPage .au-barline { height:.45em; margin:.4em 0; border-radius:1em; background:rgba(255,255,255,.15); overflow:hidden; }
                 #TaggerFinConfigPage .au-barline > div { height:100%; border-radius:1em; background:#00a4dc; transition:width .4s; }
                 #TaggerFinConfigPage .au-job { padding:.7em .9em; margin-bottom:.5em; border-radius:.3em; background:rgba(255,255,255,.06); }
-                #TaggerFinConfigPage .au-jobhead { display:flex; align-items:baseline; gap:.6em; }
-                #TaggerFinConfigPage .au-jobtitle { flex:1; min-width:0; overflow-wrap:anywhere; }
+                #TaggerFinConfigPage .au-jobhead { display:flex; flex-wrap:wrap; align-items:baseline; gap:.6em; }
+                #TaggerFinConfigPage .au-jobtitle { flex:1 1 14em; min-width:0; overflow-wrap:anywhere; }
                 #TaggerFinConfigPage .au-jobstate { white-space:nowrap; font-size:.9em; }
                 #TaggerFinConfigPage .au-job[data-state="Queued"] .au-barline > div { background:#888; }
                 #TaggerFinConfigPage .au-job[data-state="Failed"] { border-left:.25em solid #e5534b; }
@@ -149,8 +149,7 @@
             </div>
 
             <div class="au-panel" data-panel="albumartists" style="display:none">
-                <p class="au-muted">Renames the last album-artist run found. Every rename is ticked to <b>apply</b>; untick one to keep
-                    the old spelling. That is saved straight away, and every later run (including the automatic ones) leaves it alone.
+                <p class="au-muted">Untick a rename to keep the old spelling; that is saved straight away and every later run respects it.
                     <b>Preview</b> refreshes this list without changing anything. <b>Apply</b> renames album artists in Jellyfin.</p>
                 <div class="au-bar">
                     <button is="emby-button" type="button" class="raised emby-button au-run" data-scope="AlbumArtists" data-apply="false"><span>Preview</span></button>
@@ -205,12 +204,9 @@
                     <button type="button" data-show="skipped">Unticked</button>
                 </div>
                 <p class="au-muted au-subhelp"></p>
-                <p class="au-muted">Every album artist, the genres their albums and songs would get, and the genres those albums have now.
-                    Press <b>Choose genres…</b> to pick the genres yourself from everything on the artist's albums (say, just
-                    <i>Melodic Death Metal</i> for every Arch Enemy album). Otherwise each album keeps its own genres, with your <b>Genre mapping</b> (Rules tab) applied, or takes the
-                    artist page's if <i>Use the artist page's genres</i> is on.
-                    Untick <b>Apply</b> to leave an artist's albums with their own genres. <b>Preview</b> refreshes this list;
-                    <b>Apply</b> sets the genres in Jellyfin. Your choices also reach new albums automatically after each scan.</p>
+                <p class="au-muted">Press <b>Choose genres…</b> to pick an artist's genres, or <b>Use these</b> to take MusicBrainz's top two. Untick
+                    <b>Apply</b> to leave an artist alone. <b>Preview</b> refreshes this list without changing anything; <b>Apply</b> sets the genres
+                    in Jellyfin. Your choices also reach albums you add later.</p>
                 <div class="au-bar">
                     <button is="emby-button" type="button" class="raised emby-button au-run" data-scope="Genres" data-apply="false"><span>Preview</span></button>
                     <button is="emby-button" type="button" class="raised button-submit emby-button au-run" data-scope="Genres" data-apply="true"><span>Apply</span></button>
@@ -281,7 +277,7 @@
                 </div>
                 <div class="au-kind-genres" style="display:none">
                     <p class="au-muted">The genres you chose for an artist. Every album and song by that artist gets exactly these,
-                        on the Genres tab's Apply and on new albums after each scan. Pick them from the genres that already
+                        when you Apply under Unify › Genres, and on new albums after each scan. Pick them from the genres that already
                         exist on the artist's albums.</p>
                     <div class="au-bar">
                         <input type="text" id="AuGenreRuleArtist" list="AuNameList" placeholder="Album artist, e.g. Arch Enemy" style="flex:1;min-width:14em" />
@@ -303,8 +299,8 @@ melodic, death, black, thrash, doom =&gt; +Metal
 grunge, alternative =&gt; +Rock</pre>
                     <p class="au-muted">Renames run first, then <i>Capitalise lower-case genres</i> (Settings), then additions. A word
                         on the left of a <b>+</b> rule matches whole words, so <code>death</code> catches <i>Melodic Death Metal</i>
-                        but not <i>Deathcore</i>; write <code>deathcore</code> too if you want it. <b>Save</b> fills the Genres
-                        tab's list with what the mapping changes, ticked; press <b>Apply</b> there, or untick what you don't want.
+                        but not <i>Deathcore</i>; write <code>deathcore</code> too if you want it. <b>Save</b> lists what the mapping
+                        changes under <b>Unify › Genres</b>, ticked; press <b>Apply</b> there, or untick what you don't want.
                         Genres you pick yourself with <b>Choose genres…</b> are final: ticking a genre there adds what these
                         rules give it, and you can untick that.</p>
                     <div class="au-mapgrid">
@@ -342,12 +338,12 @@ grunge, alternative =&gt; +Rock</pre>
                         Each file is copied to a backup first and re-read after writing. If anything other than the chosen fields changed, the
                         file is put back and the batch stops. A field Jellyfin has no value for is never blanked. Undo puts a whole batch back.</details>
                 </div>
-                    <h3 style="margin-bottom:.3em">Scan</h3>
-                    <div class="au-bar">
-                        <button is="emby-button" type="button" class="raised emby-button au-scan"><span>Scan</span></button>
-                        <span class="au-muted">Changes nothing. Finds the albums that <b>need unify</b> (names or genres in Jellyfin that TaggerFin would fix) and those that <b>need tags</b> (files that differ from what Jellyfin has now). Unify first, then write tags.</span>
-                    </div>
-                    <div id="AuTagScanSummary" class="au-muted"></div>
+                <h3 style="margin-bottom:.3em">Scan</h3>
+                <div class="au-bar">
+                    <button is="emby-button" type="button" class="raised emby-button au-scan"><span>Scan</span></button>
+                    <span class="au-muted">Changes nothing. Finds the albums that <b>need unify</b> (names or genres in Jellyfin that TaggerFin would fix) and those that <b>need tags</b> (files that differ from what Jellyfin has now). Unify first, then write tags.</span>
+                </div>
+                <div id="AuTagScanSummary" class="au-muted"></div>
 
                 <div class="au-tagoff" style="display:none">
                     <p class="au-muted">Writing is <b>off</b>. You can still browse albums, see how their files compare and preview a batch;
@@ -442,6 +438,7 @@ grunge, alternative =&gt; +Rock</pre>
 
             <div class="au-panel" data-panel="settings" style="display:none">
             <form id="TaggerFinConfigForm">
+                <h3 class="sectionTitle">Automatic runs</h3>
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label class="emby-checkbox-label">
                         <input id="DryRun" type="checkbox" is="emby-checkbox" />
@@ -477,6 +474,47 @@ grunge, alternative =&gt; +Rock</pre>
                     </label>
                     <div class="fieldDescription checkboxFieldDescription">When a run changes an album, its album.nfo gets the new album artist (and genres) too, so a refresh from the files keeps them. Only existing album.nfo files are changed; old copies are kept for Undo. Music file tags are never touched. For changes made before this was on, press <b>Write NFO files</b> on the Album artists tab.</div>
                 </div>
+                <h3 class="sectionTitle" style="margin-top:1.5em">Artist names</h3>
+                <div class="selectContainer">
+                    <label class="selectLabel" for="NameSource">Artist name source</label>
+                    <select is="emby-select" id="NameSource" class="emby-select-withcolor emby-select">
+                        <option value="MusicBrainz">MusicBrainz</option>
+                        <option value="Discogs">Discogs</option>
+                    </select>
+                    <div class="fieldDescription">Where the album artist's name comes from. MusicBrainz always works out who each artist is
+                        (your tags carry its IDs); with Discogs, the name shown is Discogs's (without its " (2)" numbers), found through the
+                        Discogs page MusicBrainz links to, or by name with a token below. Artists Discogs doesn't know keep MusicBrainz's name.
+                        The first Discogs run fetches every artist again, slowly.</div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="emby-checkbox-label">
+                        <input id="PreferLatinNames" type="checkbox" is="emby-checkbox" />
+                        <span>Prefer English names</span>
+                    </label>
+                    <div class="fieldDescription checkboxFieldDescription">When MusicBrainz's main name is in another script (久石譲), use the artist's English name (Joe Hisaishi).</div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="emby-checkbox-label">
+                        <input id="UseMusicBrainzAliases" type="checkbox" is="emby-checkbox" />
+                        <span>Match MusicBrainz aliases</span>
+                    </label>
+                    <div class="fieldDescription checkboxFieldDescription">Also match names MusicBrainz lists as other names of the artist. An alias that fits two artists is never used.</div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="emby-checkbox-label">
+                        <input id="SkipUnknown" type="checkbox" is="emby-checkbox" />
+                        <span>Skip unknowns</span>
+                    </label>
+                    <div class="fieldDescription checkboxFieldDescription">Never rename to or from placeholder names like <i>[unknown]</i>, <i>Unknown Artist</i> or <i>[no artist]</i>, and never set genres that are only <i>Unknown</i> or <i>Other</i>.</div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="emby-checkbox-label">
+                        <input id="SongsFollowAlbum" type="checkbox" is="emby-checkbox" />
+                        <span>Songs take their album's album artist</span>
+                    </label>
+                    <div class="fieldDescription checkboxFieldDescription">So one album never shows two album artists. Track artists ("feat." credits) are never changed.</div>
+                </div>
+                <h3 class="sectionTitle" style="margin-top:1.5em">Genres</h3>
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label class="emby-checkbox-label">
                         <input id="CapitaliseGenres" type="checkbox" is="emby-checkbox" />
@@ -507,50 +545,18 @@ grunge, alternative =&gt; +Rock</pre>
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label class="emby-checkbox-label">
-                        <input id="SongsFollowAlbum" type="checkbox" is="emby-checkbox" />
-                        <span>Songs take their album's album artist</span>
-                    </label>
-                    <div class="fieldDescription checkboxFieldDescription">So one album never shows two album artists. Track artists ("feat." credits) are never changed.</div>
-                </div>
-                <div class="checkboxContainer checkboxContainer-withDescription">
-                    <label class="emby-checkbox-label">
-                        <input id="PreferLatinNames" type="checkbox" is="emby-checkbox" />
-                        <span>Prefer English names</span>
-                    </label>
-                    <div class="fieldDescription checkboxFieldDescription">When MusicBrainz's main name is in another script (久石譲), use the artist's English name (Joe Hisaishi).</div>
-                </div>
-                <div class="checkboxContainer checkboxContainer-withDescription">
-                    <label class="emby-checkbox-label">
-                        <input id="SkipUnknown" type="checkbox" is="emby-checkbox" />
-                        <span>Skip unknowns</span>
-                    </label>
-                    <div class="fieldDescription checkboxFieldDescription">Never rename to or from placeholder names like <i>[unknown]</i>, <i>Unknown Artist</i> or <i>[no artist]</i>, and never set genres that are only <i>Unknown</i> or <i>Other</i>.</div>
-                </div>
-                <div class="checkboxContainer checkboxContainer-withDescription">
-                    <label class="emby-checkbox-label">
-                        <input id="UseMusicBrainzAliases" type="checkbox" is="emby-checkbox" />
-                        <span>Match MusicBrainz aliases</span>
-                    </label>
-                    <div class="fieldDescription checkboxFieldDescription">Also match names MusicBrainz lists as other names of the artist. An alias that fits two artists is never used.</div>
-                </div>
-                <div class="checkboxContainer checkboxContainer-withDescription">
-                    <label class="emby-checkbox-label">
                         <input id="OverrideAlbumGenresFromArtist" type="checkbox" is="emby-checkbox" />
                         <span>Artist page genres in automatic runs</span>
                     </label>
                     <div class="fieldDescription checkboxFieldDescription">Only matters with <i>Use the artist page's genres</i> on: runs after a library scan then also replace genres with the artist page's. Your genre rules and genre mapping reach automatic runs either way. Off by default.</div>
                 </div>
-
-                <div class="selectContainer">
-                    <label class="selectLabel" for="NameSource">Artist name source</label>
-                    <select is="emby-select" id="NameSource" class="emby-select-withcolor emby-select">
-                        <option value="MusicBrainz">MusicBrainz</option>
-                        <option value="Discogs">Discogs</option>
-                    </select>
-                    <div class="fieldDescription">Where the album artist's name comes from. MusicBrainz always works out who each artist is
-                        (your tags carry its IDs); with Discogs, the name shown is Discogs's (without its " (2)" numbers), found through the
-                        Discogs page MusicBrainz links to, or by name with a token below. Artists Discogs doesn't know keep MusicBrainz's name.
-                        The first Discogs run fetches every artist again, slowly.</div>
+                <h3 class="sectionTitle" style="margin-top:1.5em">MusicBrainz and Discogs</h3>
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" id="MusicBrainzBaseUrl" label="MusicBrainz server" />
+                </div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="MusicBrainzRequestDelayMs" min="0" label="Delay between MusicBrainz requests (ms)" />
+                    <div class="fieldDescription">The public server allows one request a second.</div>
                 </div>
                 <div class="inputContainer">
                     <input is="emby-input" type="password" id="DiscogsToken" label="Discogs token (optional)" autocomplete="off" />
@@ -561,16 +567,8 @@ grunge, alternative =&gt; +Rock</pre>
                     <div class="fieldDescription">2500 without a token, 1000 with one.</div>
                 </div>
                 <div class="inputContainer">
-                    <input is="emby-input" type="text" id="MusicBrainzBaseUrl" label="MusicBrainz server" />
-                </div>
-                <div class="inputContainer">
-                    <input is="emby-input" type="number" id="MusicBrainzRequestDelayMs" min="0" label="Delay between MusicBrainz requests (ms)" />
-                    <div class="fieldDescription">The public server allows one request a second.</div>
-                </div>
-                <div class="inputContainer">
                     <input is="emby-input" type="number" id="CacheDays" min="0" label="Reuse fetched artists for (days)" />
                 </div>
-
                 <div>
                     <button is="emby-button" type="submit" class="raised button-submit block emby-button"><span>Save</span></button>
                     <button is="emby-button" type="button" id="TaggerFinRunNow" class="raised block emby-button"><span>Save and run the automatic run now</span></button>
@@ -588,7 +586,7 @@ grunge, alternative =&gt; +Rock</pre>
             </div>
             <p class="au-muted">Preview reports are the per-item lists of previews; Undo never uses them (the newest is kept).
                 Undo records are what Undo puts back, with the old album.nfo files; deleting old ones means those runs can't be undone
-                (newer ones still can). Write tags backups are purged on the Write tags tab.</p>
+                (newer ones still can). Write tags backups are purged under Write tags › Batches.</p>
 
             <h3 class="sectionTitle" style="margin-top:2em">Last run</h3>
             <button is="emby-button" type="button" id="TaggerFinRefresh" class="raised emby-button"><span>Refresh</span></button>
@@ -598,7 +596,7 @@ grunge, alternative =&gt; +Rock</pre>
             <dialog id="TaggerFinRulesDialog" style="max-width:42em;padding:1.5em 2em;border:0;border-radius:.4em;background:#202020;color:#eee;box-shadow:0 0 2em rgba(0,0,0,.6)">
                     <h3 style="margin-top:0">Manual rules</h3>
                     <p>A rule says: <b>whenever an album artist is spelled like this, call it that</b>.
-                        Add one on the Rules tab, or with <b>Custom name…</b> on any row of the Album artists tab.</p>
+                        Add one on the Rules tab, or with <b>Custom name…</b> on any row under Unify › Album artists.</p>
                     <p><b>The left side matches loosely.</b> Case, accents, punctuation, spaces and a leading "The" are ignored, and
                         <code>&amp;</code> counts as "and". So <code>hed pe</code> matches <i>(hed) pe</i>, <i>(HED) P.E.</i>,
                         <i>Hed PE</i> and <i>(həd) p.e.</i> all at once.</p>
@@ -732,6 +730,11 @@ hed pe =&gt; (hed) p.e.</pre>
 
             function postJson(path, body) {
                 return ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl(path), data: JSON.stringify(body), contentType: 'application/json' });
+            }
+
+            /** postJson, for endpoints that answer with JSON. */
+            function postJsonFor(path, body) {
+                return ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl(path), data: JSON.stringify(body), contentType: 'application/json', dataType: 'json' });
             }
 
             function loadList(name) {
@@ -1131,10 +1134,6 @@ hed pe =&gt; (hed) p.e.</pre>
             el('AuGenreDialog').addEventListener('mousedown', function (e) { pressedOutside = e.target === this; });
             el('AuGenreDialog').addEventListener('click', function (e) { if (e.target === this && pressedOutside) { closeDialog(this); } });
 
-            function postJsonFor(path, body) {
-                return ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl(path), data: JSON.stringify(body), contentType: 'application/json', dataType: 'json' });
-            }
-
             // ---- code editor: line numbers, current line, per-line checks, Ctrl+S ----------------
             function makeEditor(o) {
                 var t = el(o.code), gutter = el(o.gutter);
@@ -1312,7 +1311,7 @@ hed pe =&gt; (hed) p.e.</pre>
                         return '<tr><td>' + esc(i.Artist) + '</td><td>' + chips(i.Genres, true) + '</td><td>' + (now || '<span class="au-muted">run a Genres preview to see</span>') + '</td>' +
                             '<td class="au-actions" style="white-space:nowrap"><button type="button" class="au-btn" data-edit="' + n + '">Edit</button>' +
                             '<button type="button" class="au-btn au-danger" data-del="' + n + '">Delete</button></td></tr>';
-                    }).join('') || '<tr><td colspan="4" class="au-muted">No genre rules yet. Type an artist above, or use Choose genres… on the Genres tab.</td></tr>';
+                    }).join('') || '<tr><td colspan="4" class="au-muted">No genre rules yet. Type an artist above, or use Choose genres… under Unify › Genres.</td></tr>';
                     el('AuGenreRuleBody').querySelectorAll('[data-edit]').forEach(function (b) {
                         b.addEventListener('click', function () { openGenres(genreRules[parseInt(b.getAttribute('data-edit'), 10)]); });
                     });
@@ -1361,9 +1360,6 @@ hed pe =&gt; (hed) p.e.</pre>
                     showRulesView(view);
                 });
             });
-
-
-
 
             function bar(p) {
                 var n = Math.max(0, Math.min(100, Math.round(p || 0)));
@@ -1674,7 +1670,7 @@ hed pe =&gt; (hed) p.e.</pre>
                     if (!r.Albums && !r.UnifyChecked) { el('AuTagScanSummary').textContent = 'No scan yet.'; return; }
                     var fields = Object.keys(r.ByField).filter(function (f) { return r.ByField[f] > 0; })
                         .map(function (f) { return fieldNames[f] + ' in ' + r.ByField[f]; }).join(', ');
-                    el('AuTagScanSummary').innerHTML = '<p><b>Needs unify:</b> ' + unify + (r.NeedUnify ? ' See the Unify tab.' : '') + '</p><b>Needs tags:</b> last read ' + (r.Last ? new Date(r.Last).toLocaleString() : 'never') + ', ' + r.Albums + ' albums. ' +
+                    el('AuTagScanSummary').innerHTML = '<p><b>Needs unify:</b> ' + unify + (r.NeedUnify ? ' See Unify › Overview.' : '') + '</p><b>Needs tags:</b> last read ' + (r.Last ? new Date(r.Last).toLocaleString() : 'never') + ', ' + r.Albums + ' albums. ' +
                         '<b>' + r.NeedNamesGenres + '</b> albums need album artist or genre tags; <b>' + r.NeedOther + '</b> differ in other fields' +
                         (fields ? ' (albums with differences: ' + esc(fields) + ')' : '') + '. album.nfo: ' + r.NfoDiffers + ' differ from Jellyfin, ' + r.NfoNone + ' albums have none.';
                 });
@@ -1907,7 +1903,11 @@ hed pe =&gt; (hed) p.e.</pre>
                 poll();
                 pollJobs();
             });
-            page.addEventListener('pagehide', function () { clearTimeout(tags.polling); });
+            page.addEventListener('pagehide', function () {
+                clearTimeout(tags.polling);
+                clearInterval(polling);
+                polling = null;
+            });
 
             el('TaggerFinConfigForm').addEventListener('submit', function (e) {
                 e.preventDefault();
@@ -2020,7 +2020,7 @@ hed pe =&gt; (hed) p.e.</pre>
                 });
             }
 
-            // ---- albums that need unify (Unify tab) ------------------------------------------------------
+            // ---- Unify › Overview ------------------------------------------------------
             var unifyPage = 1;
 
             function loadUnify() {
@@ -2067,7 +2067,7 @@ hed pe =&gt; (hed) p.e.</pre>
                 if (!window.confirm('Delete the rule for “' + variant + '”?')) { return; }
                 ApiClient.ajax({ type: 'DELETE', url: ApiClient.getUrl('TaggerFin/Rules', { variant: variant }) }).then(function () {
                     loadList('rules');
-                    el('TaggerFinStatus').textContent = 'Rule deleted. Press Preview on the Album artists tab to see its effect.';
+                    el('TaggerFinStatus').textContent = 'Rule deleted. Press Preview under Unify › Album artists to see its effect.';
                 }, function () { Dashboard.alert('Could not delete the rule.'); });
             }
 

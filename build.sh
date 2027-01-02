@@ -15,11 +15,11 @@ cp dist/publish/Jellyfin.Plugin.TaggerFin.dll dist/publish/TagLibSharp.dll "$OUT
 cat > "$OUT/meta.json" <<JSON
 {
   "category": "Metadata",
-  "changelog": "Tidier page: Unify (overview, album artists, genres, look-alikes), Write tags, Rules, Log, Settings. Write tags: progress bars for scans, writes and undos, with a queue; scans run beside writes. Action log. A scan finds what needs unify and what needs tags; it runs every night and after music is added. Write tags › Other fields: Select all, and every field ticked by default. MusicBrainz top two genres suggested per artist. Filter menu on Write tags. Library genre suggestions as you type. Tables scroll sideways on phones. Settings › Storage: delete preview reports and old undo records. Genre suggestions in the chooser (MusicBrainz, similar artists) and genre autocomplete. Purge tag backups per batch or all. Look-alikes Merge applies the merge. Bad genres are never written to files. Write tags: browse and preview without a full scan (each page is read as you open it), also with writing off. Renamed to TaggerFin. Write tags tab (album artist & genres; other fields incl. Artist and cover), with file scan, previews, backups and Undo. Genres sub-tabs with targeted Apply. Genre fixes for joined and number-only genres, with flags. Optional Discogs names.",
-  "description": "Gives every artist credit the artist's canonical MusicBrainz name, so per-album spellings collapse into one artist. Database only; never writes music or NFO files. Dry run by default, with an undo task.",
+  "changelog": "The settings page has five sections: Unify, Write tags, Rules, Log and Settings. Scans find the albums that need unify and the ones that need tags, every night and after music is added. Scans, writes and undos show their progress and wait in line.",
+  "description": "Gives every album artist one name, from MusicBrainz or your own rules, and tidies genres. Can copy the result into your music files, which is off by default. You preview every change, and can undo it.",
   "guid": "731592f0-6ec6-407b-a725-2550019fde9a",
   "name": "TaggerFin",
-  "overview": "Unify artist names from MusicBrainz",
+  "overview": "One name per artist, tidy genres, and matching file tags",
   "owner": "local",
   "targetAbi": "12.4.0.0",
   "timestamp": "$(date -u +%Y-%m-%dT%H:%M:%S.0000000Z)",

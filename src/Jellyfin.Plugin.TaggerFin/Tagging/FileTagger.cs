@@ -37,15 +37,19 @@ public sealed class AlbumScan
     /// <summary>Files whose album artist or genres differ from Jellyfin's.</summary>
     public int NamesGenres { get; set; }
 
+    /// <summary>Files where any other field differs (null in scans saved before this was counted).</summary>
+    public int? OtherFields { get; set; }
+
     /// <summary>Files differing, per field (all fields, both processes).</summary>
     public Dictionary<string, int> ByField { get; set; } = [];
 
     /// <summary>album.nfo against Jellyfin's album artists and genres: "matches", "differs" or "none".</summary>
     public string Nfo { get; set; } = "none";
 
+    /// <summary>Files that differ in at least one of the process's fields.</summary>
     public int Differing(string process) => process == TagFields.ProcessNamesGenres
         ? NamesGenres
-        : TagFields.ByProcess[TagFields.ProcessOther].Sum(f => ByField.GetValueOrDefault(f));
+        : OtherFields ?? TagFields.ByProcess[TagFields.ProcessOther].Max(f => ByField.GetValueOrDefault(f));
 }
 
 /// <summary>One file a batch would change.</summary>
@@ -82,6 +86,9 @@ public sealed class BatchFile
     public string Path { get; set; } = string.Empty;
 
     public string Backup { get; set; } = string.Empty;
+
+    /// <summary>The album it belongs to (empty in batches from older versions).</summary>
+    public Guid Album { get; set; }
 
     public long Size { get; set; }
 
@@ -121,7 +128,7 @@ public sealed class TagBatch
 }
 
 /// <summary>
-/// The Write tags tab: copies what Jellyfin has into the music files' own tags, in small batches you
+/// Write tags: copies what Jellyfin has into the music files' own tags, in small batches you
 /// choose, after a preview, with a backup of every file and a check of every file after writing.
 /// </summary>
 public sealed class FileTagger
@@ -149,6 +156,8 @@ public sealed class FileTagger
 
     private static string BackupRoot => System.IO.Path.Combine(Plugin.Instance!.DataFolderPath, "tag-backups");
 
+    private static int BackupDays => Math.Clamp(Plugin.Instance!.Configuration.TagBackupDays, 1, 3650);
+
     private static string ScanPath => System.IO.Path.Combine(Plugin.Instance!.DataFolderPath, "tag-scan.json");
 
     private readonly object _scanLock = new();
@@ -159,20 +168,7 @@ public sealed class FileTagger
     {
         lock (_scanLock)
         {
-            if (_scan is null)
-            {
-                try
-                {
-                    _scan = File.Exists(ScanPath)
-                        ? JsonSerializer.Deserialize<Dictionary<Guid, AlbumScan>>(File.ReadAllText(ScanPath)) ?? []
-                        : [];
-                }
-                catch (Exception ex) when (ex is IOException or JsonException)
-                {
-                    _scan = [];
-                }
-            }
-
+            _scan ??= SafeFile.ReadJson<Dictionary<Guid, AlbumScan>>(ScanPath) ?? [];
             return new Dictionary<Guid, AlbumScan>(_scan);
         }
     }
@@ -264,6 +260,11 @@ public sealed class FileTagger
             }
         }
 
+        if (!onlyThese)
+        {
+            ForgetGoneAlbums();
+        }
+
         SaveScan();
         Report(FilesShare, "Checking names and genres");
         var unify = checkUnify(
@@ -274,6 +275,20 @@ public sealed class FileTagger
         var tags = onlyThese ? albums.Count(a => scans.GetValueOrDefault(a.Id)?.NamesGenres > 0) : scans.Values.Count(s => s.NamesGenres > 0);
         return (albums.Count == 0 ? "No new or changed files." : $"Read {albums.Count} album{(albums.Count == 1 ? string.Empty : "s")}.")
             + $" {(onlyThese ? "Of these" : "In the whole library")}, {unify} and {tags} {(tags == 1 ? "needs" : "need")} album artist or genre tags.";
+    }
+
+    /// <summary>Drops the results of albums no longer in Jellyfin, so they aren't counted.</summary>
+    private void ForgetGoneAlbums()
+    {
+        var here = Albums().Select(a => a.Id).ToHashSet();
+        lock (_scanLock)
+        {
+            ScanResults();
+            foreach (var id in _scan!.Keys.Where(id => !here.Contains(id)).ToList())
+            {
+                _scan.Remove(id);
+            }
+        }
     }
 
     /// <summary>
@@ -345,7 +360,7 @@ public sealed class FileTagger
 
     private AlbumScan ScanAlbum(MusicAlbum album)
     {
-        var scan = new AlbumScan { Scanned = DateTime.Now, Nfo = NfoState(album), FilesScanned = true };
+        var scan = new AlbumScan { Scanned = DateTime.Now, Nfo = NfoState(album), FilesScanned = true, OtherFields = 0 };
         var all = TagFields.ByProcess.Values.SelectMany(f => f).ToArray();
         foreach (var track in Tracks(album))
         {
@@ -363,9 +378,15 @@ public sealed class FileTagger
                 {
                     scan.NamesGenres++;
                 }
+
+                if (changes.Any(c => c.Field is not (TagFields.AlbumArtists or TagFields.Genres)))
+                {
+                    scan.OtherFields++;
+                }
             }
-            catch (Exception ex) when (ex is TagLib.UnsupportedFormatException or TagLib.CorruptFileException or IOException)
+            catch (Exception)
             {
+                // Damaged files make the tag library throw all sorts; one must not end the scan.
                 scan.Unreadable++;
             }
         }
@@ -405,14 +426,15 @@ public sealed class FileTagger
 
         try
         {
-            var root = System.Xml.Linq.XDocument.Load(path).Root;
+            using var text = File.OpenText(path);
+            var root = NfoWriter.Load(text).Root;
             var artists = root?.Elements("albumartist").Select(e => e.Value.Trim()).ToList() ?? [];
             var genres = root?.Elements("genre").Select(e => e.Value.Trim()).ToList() ?? [];
             var same = artists.SequenceEqual(album.AlbumArtists, StringComparer.Ordinal)
                 && (genres.Count == 0 || genres.SequenceEqual(album.Genres, StringComparer.Ordinal));
             return same ? "matches" : "differs";
         }
-        catch (Exception ex) when (ex is IOException or System.Xml.XmlException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Xml.XmlException)
         {
             return "differs";
         }
@@ -424,7 +446,7 @@ public sealed class FileTagger
         {
             if (_scan is not null)
             {
-                File.WriteAllText(ScanPath, JsonSerializer.Serialize(_scan));
+                SafeFile.Write(ScanPath, JsonSerializer.Serialize(_scan));
             }
         }
     }
@@ -480,7 +502,7 @@ public sealed class FileTagger
                     preview.FilesToWrite++;
                     preview.Files.Add(new FilePreview { AlbumId = album.Id, Album = album.Name, Path = track.Path, Changes = changes });
                 }
-                catch (Exception ex) when (ex is TagLib.UnsupportedFormatException or TagLib.CorruptFileException or IOException)
+                catch (Exception ex)
                 {
                     preview.Unsupported.Add($"{track.Path}: {ex.Message}");
                 }
@@ -569,8 +591,7 @@ public sealed class FileTagger
 
         return Directory.GetDirectories(BackupRoot)
             .Select(d => System.IO.Path.Combine(d, "batch.json"))
-            .Where(File.Exists)
-            .Select(f => JsonSerializer.Deserialize<TagBatch>(File.ReadAllText(f)))
+            .Select(SafeFile.ReadJson<TagBatch>)
             .OfType<TagBatch>()
             .Select(b =>
             {
@@ -587,8 +608,7 @@ public sealed class FileTagger
     private string Write(string process, string[] fields, IReadOnlyList<Guid> albumIds, TagJob job)
     {
         var plugin = Plugin.Instance!;
-        var cfg = plugin.Configuration;
-        if (!cfg.TagWritingEnabled)
+        if (!plugin.Configuration.TagWritingEnabled)
         {
             job.Problem = true;
             return "Not started: writing tags was turned off while this waited.";
@@ -606,7 +626,8 @@ public sealed class FileTagger
             Created = started,
             Process = process,
             Fields = fields,
-            Expires = started.AddDays(Math.Max(1, cfg.TagBackupDays)),
+            Expires = started.AddDays(BackupDays),
+            Message = "Not finished.",
         };
         // Queued batches can start in the same second; each needs a folder (and so an Undo) of its own.
         var baseId = batch.Id;
@@ -630,7 +651,7 @@ public sealed class FileTagger
             return $"Not started: the backups need {needed / (1 << 20)} MB and only {free / (1 << 20)} MB is free.";
         }
 
-        int done = 0, files = 0, written = 0, unchanged = 0;
+        int done = 0, files = 0, written = 0, unchanged = 0, albumsWritten = 0;
         string? stop = null;
         foreach (var album in albums)
         {
@@ -650,8 +671,10 @@ public sealed class FileTagger
                             continue;
                         }
 
+                        // Recorded file by file, so Undo works even if Jellyfin stops halfway.
                         batch.Files.Add(result);
                         written++;
+                        Save(batch, folder);
                     }
                     catch (Exception ex) when (ex is TagLib.UnsupportedFormatException or TagLib.CorruptFileException)
                     {
@@ -671,6 +694,7 @@ public sealed class FileTagger
 
                 return albumOk;
             });
+            albumsWritten += written > writtenBefore ? 1 : 0;
             job.Details.Add($"{album.AlbumArtists.FirstOrDefault()} - {album.Name}: {written - writtenBefore} of {tracks[album.Id].Count} files written" +
                 (albumOk ? string.Empty : ", then stopped"));
 
@@ -678,8 +702,11 @@ public sealed class FileTagger
             {
                 batch.Albums.Add(album.Id);
                 batch.AlbumNames.Add($"{album.AlbumArtists.FirstOrDefault()} - {album.Name}");
-                cfg.WrittenAlbums.RemoveAll(w => w.AlbumId == album.Id && w.Process == process);
-                cfg.WrittenAlbums.Add(new WrittenAlbum { AlbumId = album.Id, Process = process, Written = started, Batch = batch.Id });
+                plugin.Change(c => c.WrittenAlbums =
+                [
+                    .. c.WrittenAlbums.Where(w => w.AlbumId != album.Id || w.Process != process),
+                    new WrittenAlbum { AlbumId = album.Id, Process = process, Written = started, Batch = batch.Id },
+                ]);
             }
 
             // What the files look like now, for the picker.
@@ -695,12 +722,11 @@ public sealed class FileTagger
 
         job.Details.AddRange(refused.Select(x => "Refused: " + x));
         batch.Message = (stop is null ? "Done" : stop) +
-            $". {written} files written in {batch.Albums.Count} albums, {unchanged} already matched" +
+            $". {written} files written in {albumsWritten} albums, {unchanged} already matched" +
             (refused.Count > 0 ? $", {refused.Count} albums refused (written before or not found)" : string.Empty) + ".";
         job.Problem = stop is not null || albums.Count == 0;
         Save(batch, folder);
         SaveScan();
-        plugin.SaveConfiguration();
         _logger.LogInformation("TaggerFin tag batch {Batch}: {Message}", batch.Id, batch.Message);
         return batch.Message;
     }
@@ -724,7 +750,7 @@ public sealed class FileTagger
             return null;
         }
 
-        var backup = System.IO.Path.Combine(folder, "files", track.Path.TrimStart('/', '\\'));
+        var backup = SafeFile.CopyPath(System.IO.Path.Combine(folder, "files"), track.Path);
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(backup)!);
         File.Copy(track.Path, backup, overwrite: false);
 
@@ -760,20 +786,19 @@ public sealed class FileTagger
         }
 
         var info = new FileInfo(track.Path);
-        return new BatchFile { Path = track.Path, Backup = backup, Size = info.Length, WrittenTicks = info.LastWriteTimeUtc.Ticks };
+        return new BatchFile { Path = track.Path, Backup = backup, Album = album.Id, Size = info.Length, WrittenTicks = info.LastWriteTimeUtc.Ticks };
     }
 
     private string Undo(string batchId, TagJob job)
     {
-        var plugin = Plugin.Instance!;
         var folder = System.IO.Path.Combine(BackupRoot, System.IO.Path.GetFileName(batchId));
         var path = System.IO.Path.Combine(folder, "batch.json");
-        if (!File.Exists(path))
+        job.Problem = true;
+        if (SafeFile.ReadJson<TagBatch>(path) is not { } batch)
         {
             return "That batch is gone (its backups were pruned or deleted).";
         }
 
-        var batch = JsonSerializer.Deserialize<TagBatch>(File.ReadAllText(path))!;
         if (batch.Undone)
         {
             return "That batch was already undone.";
@@ -784,38 +809,64 @@ public sealed class FileTagger
             return "That batch's backups were purged, so it can't be undone.";
         }
 
-        int restored = 0, changedSince = 0, i = 0;
+        job.Problem = false;
+        int restored = 0, changedSince = 0, failed = 0, i = 0;
         foreach (var f in batch.Files)
         {
             job.Report(100.0 * i++ / batch.Files.Count, $"Putting back file {i} of {batch.Files.Count}");
-            var info = new FileInfo(f.Path);
-
-            // Only if nothing changed the file since this batch wrote it.
-            if (info.Exists && info.Length == f.Size && info.LastWriteTimeUtc.Ticks == f.WrittenTicks && File.Exists(f.Backup))
+            try
             {
-                File.Copy(f.Backup, f.Path, overwrite: true);
-                restored++;
+                if (WithAlbum(f.Album, () => PutBack(f)))
+                {
+                    restored++;
+                }
+                else
+                {
+                    changedSince++;
+                    job.Details.Add($"Left alone, changed since: {f.Path}");
+                    _logger.LogWarning("TaggerFin did not put back {File}: it changed after the batch", f.Path);
+                }
             }
-            else
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                changedSince++;
-                job.Details.Add($"Left alone, changed since: {f.Path}");
-                _logger.LogWarning("TaggerFin did not put back {File}: it changed after the batch", f.Path);
+                failed++;
+                job.Details.Add($"Could not put back {f.Path}: {ex.Message}");
+                _logger.LogError(ex, "TaggerFin could not put back {File}", f.Path);
             }
         }
 
-        plugin.Configuration.WrittenAlbums.RemoveAll(w => w.Batch == batch.Id);
-        plugin.SaveConfiguration();
-        foreach (var album in batch.Albums.Select(id => _libraryManager.GetItemById(id)).OfType<MusicAlbum>())
+        Plugin.Instance!.Change(c => c.WrittenAlbums = [.. c.WrittenAlbums.Where(w => w.Batch != batch.Id)]);
+        foreach (var album in batch.Albums.Union(batch.Files.Select(f => f.Album)).Where(id => id != Guid.Empty)
+            .Select(id => _libraryManager.GetItemById(id)).OfType<MusicAlbum>())
         {
             ScanAndStore(album);
         }
 
         SaveScan();
+        if (failed > 0)
+        {
+            // Not marked undone: the backups are still there to try again.
+            job.Problem = true;
+            return $"Put back {restored} files; {failed} could not be written. Fix that and press Undo again.";
+        }
+
         batch.Undone = true;
         batch.Message += $" Undone {DateTime.Now:yyyy-MM-dd HH:mm}: {restored} files put back, {changedSince} left alone because they changed since.";
         Save(batch, folder);
         return $"Put back {restored} files" + (changedSince > 0 ? $"; {changedSince} had changed since and were left alone" : string.Empty) + ".";
+    }
+
+    /// <summary>Copies the backup back, but only if nothing changed the file since the batch wrote it (then false).</summary>
+    private static bool PutBack(BatchFile f)
+    {
+        var info = new FileInfo(f.Path);
+        if (!info.Exists || info.Length != f.Size || info.LastWriteTimeUtc.Ticks != f.WrittenTicks || !File.Exists(f.Backup))
+        {
+            return false;
+        }
+
+        File.Copy(f.Backup, f.Path, overwrite: true);
+        return true;
     }
 
     private void Prune()
@@ -825,13 +876,12 @@ public sealed class FileTagger
             return;
         }
 
-        var days = Math.Max(1, Plugin.Instance!.Configuration.TagBackupDays);
+        var days = BackupDays;
         foreach (var dir in Directory.GetDirectories(BackupRoot))
         {
             var path = System.IO.Path.Combine(dir, "batch.json");
-            var created = File.Exists(path)
-                ? JsonSerializer.Deserialize<TagBatch>(File.ReadAllText(path))?.Created ?? DateTime.MinValue
-                : Directory.GetCreationTime(dir);
+            // Without a readable record, go by the folder: never delete backups early.
+            var created = SafeFile.ReadJson<TagBatch>(path)?.Created ?? Directory.GetCreationTime(dir);
             if (created < DateTime.Now.AddDays(-days))
             {
                 Directory.Delete(dir, true);
@@ -841,7 +891,7 @@ public sealed class FileTagger
     }
 
     private static void Save(TagBatch batch, string folder) =>
-        File.WriteAllText(System.IO.Path.Combine(folder, "batch.json"), JsonSerializer.Serialize(batch, Json));
+        SafeFile.Write(System.IO.Path.Combine(folder, "batch.json"), JsonSerializer.Serialize(batch, Json));
 
     /// <summary>The albums asked for, minus those already written by this process (listed in <paramref name="refused"/>).</summary>
     private List<MusicAlbum> Resolve(string process, IReadOnlyList<Guid> albumIds, List<string> refused)
@@ -993,7 +1043,10 @@ public sealed class FileTagger
                     var picture = new TagLib.Picture(new TagLib.ByteVector(File.ReadAllBytes(path)))
                     {
                         Type = TagLib.PictureType.FrontCover,
-                        MimeType = path.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? "image/png" : "image/jpeg",
+                        MimeType = System.IO.Path.GetExtension(path).ToLowerInvariant() switch
+                        {
+                            ".png" => "image/png", ".webp" => "image/webp", ".gif" => "image/gif", ".bmp" => "image/bmp", _ => "image/jpeg",
+                        },
                         Description = "Cover",
                     };
                     tag.Pictures = [picture, .. tag.Pictures.Where(p => p.Type != TagLib.PictureType.FrontCover)];
