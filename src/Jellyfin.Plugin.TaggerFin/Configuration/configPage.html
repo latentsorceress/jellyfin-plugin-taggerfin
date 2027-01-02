@@ -71,8 +71,6 @@
                 #TaggerFinConfigPage .au-suggest button { margin:.15em .2em; padding:.2em .6em; border-radius:1em; border:1px dashed rgba(126,231,135,.6); background:transparent; color:inherit; cursor:pointer; }
                 #TaggerFinConfigPage .au-suggest button:hover { background:rgba(126,231,135,.12); }
                 #TaggerFinConfigPage .au-suggest .au-count { margin-left:.4em; }
-                #TaggerFinConfigPage .au-lookalikes { margin:.6em 0 1em; padding:.5em .8em; border:1px solid rgba(255,166,87,.4); border-radius:.3em; background:rgba(255,166,87,.06); }
-                #TaggerFinConfigPage .au-lookalikes summary { cursor:pointer; }
                 #TaggerFinConfigPage .au-lookgroup { padding:.4em 0; border-bottom:1px solid rgba(255,255,255,.07); }
                 #TaggerFinConfigPage .au-kind { display:inline-block; min-width:3.5em; font-size:.8em; padding:0 .4em; border-radius:.8em; text-align:center; margin-right:.5em; }
                 #TaggerFinConfigPage .au-kind.same { background:rgba(255,123,114,.25); }
@@ -126,6 +124,7 @@
             <div class="au-tabs">
                 <button type="button" class="au-tab active" data-tab="albumartists">Album artists</button>
                 <button type="button" class="au-tab" data-tab="genres">Genres</button>
+                <button type="button" class="au-tab" data-tab="unify">Unify</button>
                 <button type="button" class="au-tab" data-tab="rules">Rules</button>
                 <button type="button" class="au-tab" data-tab="tags">Write tags</button>
                 <button type="button" class="au-tab" data-tab="settings">Settings</button>
@@ -143,13 +142,6 @@
                 <p class="au-muted">Renames the last album-artist run found. Every rename is ticked to <b>apply</b>; untick one to keep
                     the old spelling. That is saved straight away, and every later run (including the automatic ones) leaves it alone.
                     <b>Preview</b> refreshes this list without changing anything. <b>Apply</b> renames album artists in Jellyfin.</p>
-                <details class="au-lookalikes">
-                    <summary><b>Look-alikes</b> <span class="au-muted" id="AuLookCount">: names Jellyfin keeps as separate artists that look like one</span></summary>
-                    <p class="au-muted">Album artist names that are the same apart from case, accents, punctuation or spaces (<i>same</i>), or a letter
-                        or two apart (<i>near</i>: check these, they can be different artists). <b>Merge into this</b> makes manual rules that turn
-                        the other spellings into that one; they then show in the list above, ticked, for you to Apply.</p>
-                    <div id="AuLookList"></div>
-                </details>
                 <div class="au-bar">
                     <button is="emby-button" type="button" class="raised emby-button au-run" data-scope="AlbumArtists" data-apply="false"><span>Preview</span></button>
                     <button is="emby-button" type="button" class="raised button-submit emby-button au-run" data-scope="AlbumArtists" data-apply="true"><span>Apply</span></button>
@@ -168,6 +160,30 @@
                     <tbody></tbody>
                 </table></div>
                 <div class="au-pager"></div>
+            </div>
+
+            <div class="au-panel" data-panel="unify" style="display:none">
+                <h3 style="margin-bottom:.3em">Needs unify</h3>
+                <p class="au-muted">Albums whose album artist or genres in Jellyfin TaggerFin would change, as of the last scan. Nothing here is changed
+                    until you press Apply on the <b>Album artists</b> or <b>Genres</b> tab.</p>
+                <div class="au-bar">
+                    <button is="emby-button" type="button" class="raised emby-button au-scan"><span>Scan</span></button>
+                    <button is="emby-button" type="button" class="raised emby-button" data-goto="albumartists"><span>Fix names</span></button>
+                    <button is="emby-button" type="button" class="raised emby-button" data-goto="genres"><span>Fix genres</span></button>
+                </div>
+                <div id="AuUnifySummary" class="au-muted"></div>
+                <div class="au-scroll" id="AuUnifyTable" hidden><table class="au-list au-wide">
+                    <thead><tr><th>Album artist</th><th>Album</th><th class="au-num">Year</th><th>Needs</th></tr></thead>
+                    <tbody id="AuUnifyAlbums"></tbody>
+                </table></div>
+                <div class="au-pager" id="AuUnifyPager"></div>
+
+                <h3 style="margin-bottom:.3em">Look-alikes</h3>
+                <p class="au-muted">Album artist names that are the same apart from case, accents, punctuation or spaces (<i>same</i>), or a letter
+                    or two apart (<i>near</i>: check these, they can be different artists). <b>Merge into this</b> saves a rule that turns the
+                    other spellings into that one, and applies it straight away.</p>
+                <div class="au-muted" id="AuLookCount"></div>
+                <div id="AuLookList"></div>
             </div>
 
             <div class="au-panel" data-panel="genres" style="display:none">
@@ -319,7 +335,7 @@ grunge, alternative =&gt; +Rock</pre>
                 </div>
                     <h3 style="margin-bottom:.3em">Where things stand</h3>
                     <div class="au-bar">
-                        <button is="emby-button" type="button" id="AuTagScan" class="raised emby-button"><span>Scan</span></button>
+                        <button is="emby-button" type="button" class="raised emby-button au-scan"><span>Scan</span></button>
                         <span class="au-muted">Changes nothing. Finds the albums that <b>need unify</b> (names or genres in Jellyfin that TaggerFin would fix) and those that <b>need tags</b> (files that differ from what Jellyfin has now). Unify first, then write tags.</span>
                     </div>
                     <div id="AuTagScanSummary" class="au-muted"></div>
@@ -692,6 +708,7 @@ hed pe =&gt; (hed) p.e.</pre>
                 page.querySelectorAll('.au-panel').forEach(function (p) { p.style.display = p.getAttribute('data-panel') === name ? '' : 'none'; });
                 if (state[name]) { loadList(name); }
                 if (name === 'tags') { loadTags(); }
+                if (name === 'unify') { loadUnify(); }
             }
 
             function getJson(path, params) {
@@ -1433,6 +1450,7 @@ hed pe =&gt; (hed) p.e.</pre>
                 var fresh = tags.finished && ids.some(function (id) { return tags.finished.indexOf(id) < 0; });
                 tags.finished = ids;
                 if (fresh && current === 'tags') { loadTagAlbums(); loadBatches(); loadScanSummary(); }
+                if (fresh && current === 'unify') { loadUnify(); }
                 if (fresh) { loadLog(); }
                 clearTimeout(tags.polling);
                 if (active.length && document.body.contains(page)) { tags.polling = setTimeout(pollJobs, 1500); }
@@ -1626,22 +1644,27 @@ hed pe =&gt; (hed) p.e.</pre>
 
             function loadScanSummary() {
                 return getJson('TaggerFin/Tags/ScanSummary').then(function (r) {
+                    var unify = r.UnifyChecked
+                        ? '<b>' + r.NeedUnify + '</b> ' + (r.NeedUnify === 1 ? 'album needs' : 'albums need') + ' unify' +
+                            (r.NeedUnify ? ' (album artist in ' + r.UnifyAlbumArtists + ', genres in ' + r.UnifyGenres + ')' : '') +
+                            '. Checked ' + esc(new Date(r.UnifyChecked).toLocaleString()) + '.'
+                        : 'Not checked yet: press Scan.';
+                    el('AuUnifySummary').innerHTML = unify;
                     if (!r.Albums && !r.UnifyChecked) { el('AuTagScanSummary').textContent = 'No scan yet.'; return; }
                     var fields = Object.keys(r.ByField).filter(function (f) { return r.ByField[f] > 0; })
                         .map(function (f) { return fieldNames[f] + ' in ' + r.ByField[f]; }).join(', ');
-                    el('AuTagScanSummary').innerHTML = '<p><b>Needs unify:</b> ' + (r.UnifyChecked
-                        ? '<b>' + r.NeedUnify + '</b> albums' + (r.NeedUnify ? ' (album artist in ' + r.UnifyAlbumArtists + ', genres in ' + r.UnifyGenres + '). Fix them on the Album artists and Genres tabs.' : '.') +
-                            ' Checked ' + esc(new Date(r.UnifyChecked).toLocaleString()) + '.'
-                        : 'not checked yet, press Scan.') + '</p><b>Needs tags:</b> last read ' + (r.Last ? new Date(r.Last).toLocaleString() : 'never') + ', ' + r.Albums + ' albums. ' +
+                    el('AuTagScanSummary').innerHTML = '<p><b>Needs unify:</b> ' + unify + (r.NeedUnify ? ' See the Unify tab.' : '') + '</p><b>Needs tags:</b> last read ' + (r.Last ? new Date(r.Last).toLocaleString() : 'never') + ', ' + r.Albums + ' albums. ' +
                         '<b>' + r.NeedNamesGenres + '</b> albums need album artist or genre tags; <b>' + r.NeedOther + '</b> differ in other fields' +
                         (fields ? ' (albums with differences: ' + esc(fields) + ')' : '') + '. album.nfo: ' + r.NfoDiffers + ' differ from Jellyfin, ' + r.NfoNone + ' albums have none.';
                 });
             }
 
-            el('AuTagScan').addEventListener('click', function () {
-                postJson('TaggerFin/Tags/Scan', {}).then(function () {
-                    queued();
-                }, function () { Dashboard.alert('Could not start the scan.'); });
+            page.querySelectorAll('.au-scan').forEach(function (b) {
+                b.addEventListener('click', function () {
+                    postJson('TaggerFin/Tags/Scan', {}).then(function () {
+                        queued();
+                    }, function () { Dashboard.alert('Could not start the scan.'); });
+                });
             });
 
             function fmtBytes(n) { return n >= 1073741824 ? (n / 1073741824).toFixed(1) + ' GB' : (n / 1048576).toFixed(1) + ' MB'; }
@@ -1938,7 +1961,7 @@ hed pe =&gt; (hed) p.e.</pre>
                 return getJson('TaggerFin/LookAlikes').then(function (groups) {
                     lookGroups = groups;
                     var same = groups.filter(function (g) { return g.Kind === 'same'; }).length;
-                    el('AuLookCount').textContent = ': ' + same + ' sets of the same name spelled differently, ' + (groups.length - same) + ' near misses';
+                    el('AuLookCount').textContent = same + (same === 1 ? ' set' : ' sets') + ' of the same name spelled differently, ' + (groups.length - same) + ' near misses.';
                     el('AuLookList').innerHTML = groups.map(function (g, n) {
                         return '<div class="au-lookgroup"><span class="au-kind ' + g.Kind + '">' + g.Kind + '</span>' + g.Names.map(function (x, k) {
                             return '<span class="au-chip">' + esc(x.Name) + ' <span class="au-muted">' + x.Albums + (x.Albums === 1 ? ' album' : ' albums') + '</span></span>' +
@@ -1963,7 +1986,7 @@ hed pe =&gt; (hed) p.e.</pre>
                                         if (st.Running) { return; }
                                         clearInterval(wait);
                                         el('TaggerFinStatus').textContent = st.Message || 'Merged.';
-                                        loadLookAlikes(); loadList('rules'); loadList('albumartists');
+                                        loadUnify(); loadList('rules'); loadList('albumartists');
                                     });
                                 }, 2000);
                             }, function (e) {
@@ -1975,8 +1998,32 @@ hed pe =&gt; (hed) p.e.</pre>
                 });
             }
 
-            page.querySelector('.au-lookalikes').addEventListener('toggle', function () { if (this.open) { loadLookAlikes(); } });
-            loadLookAlikes();
+            // ---- albums that need unify (Unify tab) ------------------------------------------------------
+            var unifyPage = 1;
+
+            function loadUnify() {
+                loadScanSummary();
+                loadLookAlikes();
+                return getJson('TaggerFin/Tags/Albums', { process: 'NamesGenres', show: 'unify', page: unifyPage, pageSize: 20 }).then(function (r) {
+                    unifyPage = r.Page;
+                    el('AuUnifyTable').hidden = !r.Items.length;
+                    el('AuUnifyAlbums').innerHTML = r.Items.map(function (a) {
+                        return '<tr><td>' + esc(a.AlbumArtist) + '</td><td>' + esc(a.Name) + '</td><td class="au-num">' + (a.Year || '') + '</td>' +
+                            '<td class="au-flag">' + esc((a.NeedsUnify || []).map(function (f) { return fieldNames[f]; }).join(', ')) + '</td></tr>';
+                    }).join('');
+                    el('AuUnifyPager').innerHTML = r.Pages <= 1 ? '' :
+                        '<button type="button" class="au-btn" data-go="' + (r.Page - 1) + '"' + (r.Page === 1 ? ' disabled' : '') + '>‹ Previous</button>' +
+                        '<span>Page ' + r.Page + ' of ' + r.Pages + ' (' + r.Total + ' albums)</span>' +
+                        '<button type="button" class="au-btn" data-go="' + (r.Page + 1) + '"' + (r.Page === r.Pages ? ' disabled' : '') + '>Next ›</button>';
+                    el('AuUnifyPager').querySelectorAll('[data-go]').forEach(function (b) {
+                        b.addEventListener('click', function () { unifyPage = parseInt(b.getAttribute('data-go'), 10); loadUnify(); });
+                    });
+                });
+            }
+
+            page.querySelectorAll('[data-goto]').forEach(function (b) {
+                b.addEventListener('click', function () { showTab(b.getAttribute('data-goto')); });
+            });
 
             function saveRule(variant, canonical, replacing) {
                 variant = (variant || '').trim();

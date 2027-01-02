@@ -140,7 +140,7 @@ Four tabs:
 |---|---|---|---|---|---|
 | ☑ | Tarja Turunen | Tarja | Name | 149 | Custom name… |
 
-**Look-alikes** (fold-out above the list) flags album artist names Jellyfin keeps as separate artists
+**Look-alikes** (on the **Unify** tab) flags album artist names Jellyfin keeps as separate artists
 although they look like one: *same* (equal apart from case, accents, punctuation or spaces, such as
 *Charli XCX* / *Charli xcx* or *Static-X* / *Static‐X* with a typographic hyphen) and *near* (a letter
 or two apart in names of six letters or more, such as *Sabaton* / *Sabbaton*; check these, they can be
@@ -340,7 +340,8 @@ writing tags*; *Turn writing tags off* at the bottom turns it off again.
 **Where things stand.** *Scan* looks at both halves and changes nothing:
 
 - **Needs unify**: albums whose album artist or genres in Jellyfin TaggerFin would change. It also
-  refreshes the lists on the Album artists and Genres tabs, where you apply them.
+  refreshes the lists on the Album artists and Genres tabs, where you apply them. The **Unify** tab lists
+  these albums, above the look-alike names.
 - **Needs tags**: albums whose files differ from what Jellyfin has now, and in which fields, and whether
   `album.nfo` matches.
 
