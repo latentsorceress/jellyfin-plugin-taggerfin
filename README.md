@@ -75,7 +75,7 @@ You need Jellyfin 12.4, and podman or docker to build the plugin.
 
 ## First steps
 
-1. On **Album artists**, press **Preview**. The first time is slow, because MusicBrainz allows one request a second.
+1. Under **Unify › Album artists**, press **Preview**. The first time is slow, because MusicBrainz allows one request a second.
    A large library can take hours; later runs only look up new artists.
 2. Untick any rename you don't want, or press **Custom name…** to pick another name.
 3. Press **Apply**.

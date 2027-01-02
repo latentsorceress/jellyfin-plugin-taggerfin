@@ -112,7 +112,7 @@ the artist's English alias instead (`Joe Hisaishi`). (Setting *Prefer English na
 
 ## First run, step by step
 
-1. Open **Dashboard › Plugins › My Plugins › TaggerFin**. It opens on the **Album artists** tab.
+1. Open **Dashboard › Plugins › My Plugins › TaggerFin**. It opens on **Unify**; go to **Album artists** there.
 2. Press **Preview**. Nothing changes; the plugin works out the renames. The first preview is slow
    (see [MusicBrainz and speed](#musicbrainz-and-speed)); progress shows above the tabs.
 3. Go through the list. Every rename is ticked; **untick** the ones you don't want. Use the search box
@@ -132,7 +132,8 @@ the artist's English alias instead (`Joe Hisaishi`). (Setting *Prefer English na
 
 ## The settings page
 
-Four tabs:
+The page has five tabs: **Unify** (with *Overview*, *Album artists*, *Genres* and *Look-alikes*), **Write tags**,
+**Rules**, **Log** and **Settings**. Numbers in brackets say how much there is to do.
 
 **Album artists**: every rename the last album-artist run found:
 
@@ -140,7 +141,7 @@ Four tabs:
 |---|---|---|---|---|---|
 | ☑ | Tarja Turunen | Tarja | Name | 149 | Custom name… |
 
-**Look-alikes** (on the **Unify** tab) flags album artist names Jellyfin keeps as separate artists
+**Look-alikes** flags album artist names Jellyfin keeps as separate artists
 although they look like one: *same* (equal apart from case, accents, punctuation or spaces, such as
 *Charli XCX* / *Charli xcx* or *Static-X* / *Static‐X* with a typographic hyphen) and *near* (a letter
 or two apart in names of six letters or more, such as *Sabaton* / *Sabbaton*; check these, they can be
@@ -340,8 +341,8 @@ writing tags*; *Turn writing tags off* at the bottom turns it off again.
 **Where things stand.** *Scan* looks at both halves and changes nothing:
 
 - **Needs unify**: albums whose album artist or genres in Jellyfin TaggerFin would change. It also
-  refreshes the lists on the Album artists and Genres tabs, where you apply them. The **Unify** tab lists
-  these albums, above the look-alike names.
+  refreshes the lists on the Album artists and Genres tabs, where you apply them. **Unify ›
+  Overview** lists these albums.
 - **Needs tags**: albums whose files differ from what Jellyfin has now, and in which fields, and whether
   `album.nfo` matches.
 
@@ -356,7 +357,7 @@ and undos go one at a time and wait in line. A scan runs beside them; the two ar
 album at once. You can cancel anything that is waiting and stop a scan, but a write that started always
 finishes its batch. Restarting Jellyfin empties the queue.
 
-**Action log**, under that, lists what TaggerFin did, newest first: scans, previews, applies, writes, undos
+The **Log** tab lists what TaggerFin did, newest first: scans, previews, applies, writes, undos
 and purges, with the result and, for writes, every album. It keeps the last 500 or so.
 
 **Two processes**, chosen at the top, tracked separately:

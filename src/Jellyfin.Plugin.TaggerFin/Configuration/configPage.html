@@ -9,9 +9,7 @@
     <div data-role="content">
         <div class="content-primary">
             <h2 class="sectionTitle">TaggerFin</h2>
-            <p>Gives every album artist in your music library the artist's own MusicBrainz name, so per-album
-                spellings (<i>(hed) Planet Earth</i>, <i>Hed PE</i>, <i>(həd) p.e.</i>) become one artist.
-                It also tidies genres. Your music files are never changed unless you turn on <b>Write tags</b>.</p>
+            <p class="au-muted"><b>Unify</b> gives artists one name and tidies genres, in Jellyfin only. <b>Write tags</b> copies the result into your music files, if you turn it on.</p>
 
             <style>
                 #TaggerFinConfigPage .au-tabs { display:flex; gap:.5em; margin:1em 0 1.5em; border-bottom:1px solid rgba(255,255,255,.15); }
@@ -27,7 +25,12 @@
                 #TaggerFinConfigPage td.au-num { text-align:right; white-space:nowrap; }
                 #TaggerFinConfigPage .au-pager { display:flex; gap:.6em; align-items:center; justify-content:center; margin:1em 0; }
                 #TaggerFinConfigPage .au-muted { opacity:.65; font-size:.9em; }
-                #TaggerFinConfigPage .au-status { margin:.5em 0 1em; min-height:1.4em; }
+                #TaggerFinConfigPage .au-status { margin:0 0 1em; }
+                #TaggerFinConfigPage .au-status:empty { display:none; }
+                #TaggerFinConfigPage .au-pills { display:flex; gap:.5em; margin:0 0 1.2em; overflow-x:auto; }
+                #TaggerFinConfigPage .au-pills[hidden] { display:none; }
+                #TaggerFinConfigPage .au-pill { flex:none; padding:.4em 1em; border-radius:2em; border:1px solid rgba(255,255,255,.25); background:none; color:inherit; font:inherit; cursor:pointer; }
+                #TaggerFinConfigPage .au-pill.active { background:#00a4dc; border-color:#00a4dc; color:#000; }
                 #TaggerFinConfigPage .au-barline { height:.45em; margin:.4em 0; border-radius:1em; background:rgba(255,255,255,.15); overflow:hidden; }
                 #TaggerFinConfigPage .au-barline > div { height:100%; border-radius:1em; background:#00a4dc; transition:width .4s; }
                 #TaggerFinConfigPage .au-job { padding:.7em .9em; margin-bottom:.5em; border-radius:.3em; background:rgba(255,255,255,.06); }
@@ -122,23 +125,30 @@
             </style>
 
             <div class="au-tabs">
-                <button type="button" class="au-tab active" data-tab="albumartists">Album artists</button>
-                <button type="button" class="au-tab" data-tab="genres">Genres</button>
-                <button type="button" class="au-tab" data-tab="unify">Unify</button>
-                <button type="button" class="au-tab" data-tab="rules">Rules</button>
+                <button type="button" class="au-tab active" data-tab="unify">Unify</button>
                 <button type="button" class="au-tab" data-tab="tags">Write tags</button>
+                <button type="button" class="au-tab" data-tab="rules">Rules</button>
+                <button type="button" class="au-tab" data-tab="log">Log</button>
                 <button type="button" class="au-tab" data-tab="settings">Settings</button>
             </div>
 
             <div class="au-status" id="TaggerFinStatus"></div>
             <div id="AuJobs" role="status"></div>
-            <details id="AuLog" style="margin-bottom:1em">
-                <summary class="au-muted">Action log</summary>
-                <div id="AuLogList" style="margin-top:.5em"></div>
-                <button type="button" class="au-btn" id="AuLogMore" hidden>Show more</button>
-            </details>
 
-            <div class="au-panel" data-panel="albumartists">
+            <div class="au-pills" id="AuUnifyNav">
+                <button type="button" class="au-pill active" data-tab="unify">Overview</button>
+                <button type="button" class="au-pill" data-tab="albumartists">Album artists</button>
+                <button type="button" class="au-pill" data-tab="genres">Genres</button>
+                <button type="button" class="au-pill" data-tab="lookalikes">Look-alikes</button>
+            </div>
+
+            <div class="au-panel" data-panel="log" style="display:none">
+                <p class="au-muted">What TaggerFin did, newest first: scans, previews, applies, writes, undos and purges.</p>
+                <div id="AuLogList"></div>
+                <button type="button" class="au-btn" id="AuLogMore" hidden>Show more</button>
+            </div>
+
+            <div class="au-panel" data-panel="albumartists" style="display:none">
                 <p class="au-muted">Renames the last album-artist run found. Every rename is ticked to <b>apply</b>; untick one to keep
                     the old spelling. That is saved straight away, and every later run (including the automatic ones) leaves it alone.
                     <b>Preview</b> refreshes this list without changing anything. <b>Apply</b> renames album artists in Jellyfin.</p>
@@ -162,10 +172,9 @@
                 <div class="au-pager"></div>
             </div>
 
-            <div class="au-panel" data-panel="unify" style="display:none">
-                <h3 style="margin-bottom:.3em">Needs unify</h3>
+            <div class="au-panel" data-panel="unify">
                 <p class="au-muted">Albums whose album artist or genres in Jellyfin TaggerFin would change, as of the last scan. Nothing here is changed
-                    until you press Apply on the <b>Album artists</b> or <b>Genres</b> tab.</p>
+                    until you press Apply under <b>Album artists</b> or <b>Genres</b>.</p>
                 <div class="au-bar">
                     <button is="emby-button" type="button" class="raised emby-button au-scan"><span>Scan</span></button>
                     <button is="emby-button" type="button" class="raised emby-button" data-goto="albumartists"><span>Fix names</span></button>
@@ -177,8 +186,9 @@
                     <tbody id="AuUnifyAlbums"></tbody>
                 </table></div>
                 <div class="au-pager" id="AuUnifyPager"></div>
+            </div>
 
-                <h3 style="margin-bottom:.3em">Look-alikes</h3>
+            <div class="au-panel" data-panel="lookalikes" style="display:none">
                 <p class="au-muted">Album artist names that are the same apart from case, accents, punctuation or spaces (<i>same</i>), or a letter
                     or two apart (<i>near</i>: check these, they can be different artists). <b>Merge into this</b> saves a rule that turns the
                     other spellings into that one, and applies it straight away.</p>
@@ -327,13 +337,12 @@ grunge, alternative =&gt; +Rock</pre>
 
             <div class="au-panel" data-panel="tags" style="display:none">
                 <div class="au-warn">
-                    <b>This writes into your music files.</b> Everything else in TaggerFin changes only Jellyfin. Here you copy
-                    what Jellyfin has now into the files' own tags, a batch of up to <span class="au-tagmax">50</span> albums at a time
-                    that you pick yourself. Every batch is previewed file by file. Every file is copied to a backup first and
-                    re-read after writing; if anything other than the chosen fields changed, the file is put back and the batch
-                    stops. A field Jellyfin has no value for is never blanked. Undo puts a whole batch back.
+                    <b>This writes into your music files</b>, up to <span class="au-tagmax">50</span> albums at a time, after a preview and with a backup of every file.
+                    <details><summary>How files are kept safe</summary>
+                        Each file is copied to a backup first and re-read after writing. If anything other than the chosen fields changed, the
+                        file is put back and the batch stops. A field Jellyfin has no value for is never blanked. Undo puts a whole batch back.</details>
                 </div>
-                    <h3 style="margin-bottom:.3em">Where things stand</h3>
+                    <h3 style="margin-bottom:.3em">Scan</h3>
                     <div class="au-bar">
                         <button is="emby-button" type="button" class="raised emby-button au-scan"><span>Scan</span></button>
                         <span class="au-muted">Changes nothing. Finds the albums that <b>need unify</b> (names or genres in Jellyfin that TaggerFin would fix) and those that <b>need tags</b> (files that differ from what Jellyfin has now). Unify first, then write tags.</span>
@@ -691,7 +700,7 @@ hed pe =&gt; (hed) p.e.</pre>
                 genres: { page: 1, endpoint: 'TaggerFin/Review/Genres' },
                 rules: { page: 1, endpoint: 'TaggerFin/Rules' }
             };
-            var current = 'albumartists';
+            var current = 'unify';
             var polling = null;
 
             function esc(t) {
@@ -702,13 +711,19 @@ hed pe =&gt; (hed) p.e.</pre>
 
             function panel(name) { return page.querySelector('.au-panel[data-panel="' + name + '"]'); }
 
+            var unifyParts = ['unify', 'albumartists', 'genres', 'lookalikes'];
+
             function showTab(name) {
                 current = name;
-                page.querySelectorAll('.au-tab').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-tab') === name); });
+                var inUnify = unifyParts.indexOf(name) >= 0, top = inUnify ? 'unify' : name;
+                page.querySelectorAll('.au-tab').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-tab') === top); });
+                page.querySelectorAll('.au-pill').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-tab') === name); });
+                el('AuUnifyNav').hidden = !inUnify;
                 page.querySelectorAll('.au-panel').forEach(function (p) { p.style.display = p.getAttribute('data-panel') === name ? '' : 'none'; });
                 if (state[name]) { loadList(name); }
                 if (name === 'tags') { loadTags(); }
-                if (name === 'unify') { loadUnify(); }
+                if (inUnify) { loadUnify(); }
+                if (name === 'log') { loadLog(); }
             }
 
             function getJson(path, params) {
@@ -1372,6 +1387,7 @@ hed pe =&gt; (hed) p.e.</pre>
                         clearInterval(polling);
                         polling = null;
                         loadLog();
+                        if (unifyParts.indexOf(current) >= 0) { loadUnify(); }
                         if (state[current]) { loadList(current); }
                         load();
                     }
@@ -1437,7 +1453,7 @@ hed pe =&gt; (hed) p.e.</pre>
                         (j.Finished ? '' : bar(j.Progress)) +
                         '<div class="au-muted">' + (j.Finished ? esc(new Date(j.Finished).toLocaleTimeString()) + ' · ' : '') + esc(j.Message) + '</div></div>';
                 }
-                // Only the last finished job stays here; the rest are in the action log.
+                // Only the last finished job stays here; the rest are on the Log tab.
                 finished.sort(function (a, b) { return new Date(b.Finished) - new Date(a.Finished); });
                 el('AuJobs').innerHTML = active.map(card).join('') + finished.slice(0, 1).map(card).join('');
                 el('AuJobs').querySelectorAll('[data-job]').forEach(function (b) {
@@ -1450,7 +1466,7 @@ hed pe =&gt; (hed) p.e.</pre>
                 var fresh = tags.finished && ids.some(function (id) { return tags.finished.indexOf(id) < 0; });
                 tags.finished = ids;
                 if (fresh && current === 'tags') { loadTagAlbums(); loadBatches(); loadScanSummary(); }
-                if (fresh && current === 'unify') { loadUnify(); }
+                if (fresh && unifyParts.indexOf(current) >= 0) { loadUnify(); }
                 if (fresh) { loadLog(); }
                 clearTimeout(tags.polling);
                 if (active.length && document.body.contains(page)) { tags.polling = setTimeout(pollJobs, 1500); }
@@ -1459,7 +1475,7 @@ hed pe =&gt; (hed) p.e.</pre>
             var logShown = 20;
 
             function loadLog() {
-                if (!el('AuLog').open) { return Promise.resolve(); }
+                if (current !== 'log') { return Promise.resolve(); }
                 return getJson('TaggerFin/Log', { limit: logShown + 1 }).then(function (list) {
                     var open = Array.prototype.map.call(el('AuLogList').querySelectorAll('details[open]'), function (d) { return d.getAttribute('data-at'); });
                     el('AuLogMore').hidden = list.length <= logShown;
@@ -1476,7 +1492,6 @@ hed pe =&gt; (hed) p.e.</pre>
                 });
             }
 
-            el('AuLog').addEventListener('toggle', loadLog);
             el('AuLogMore').addEventListener('click', function () { logShown += 50; loadLog(); });
 
             function pollJobs() {
@@ -1642,6 +1657,10 @@ hed pe =&gt; (hed) p.e.</pre>
 
             var fieldNames = { AlbumArtists: 'album artist', Genres: 'genres', Artists: 'artist', Album: 'album title', Title: 'track title', Year: 'year', Numbers: 'track numbers', Cover: 'cover art' };
 
+            function pillCount(tab, label, n) {
+                page.querySelector('.au-pill[data-tab="' + tab + '"]').textContent = label + (n ? ' (' + n + ')' : '');
+            }
+
             function loadScanSummary() {
                 return getJson('TaggerFin/Tags/ScanSummary').then(function (r) {
                     var unify = r.UnifyChecked
@@ -1650,6 +1669,8 @@ hed pe =&gt; (hed) p.e.</pre>
                             '. Checked ' + esc(new Date(r.UnifyChecked).toLocaleString()) + '.'
                         : 'Not checked yet: press Scan.';
                     el('AuUnifySummary').innerHTML = unify;
+                    pillCount('albumartists', 'Album artists', r.UnifyAlbumArtists);
+                    pillCount('genres', 'Genres', r.UnifyGenres);
                     if (!r.Albums && !r.UnifyChecked) { el('AuTagScanSummary').textContent = 'No scan yet.'; return; }
                     var fields = Object.keys(r.ByField).filter(function (f) { return r.ByField[f] > 0; })
                         .map(function (f) { return fieldNames[f] + ' in ' + r.ByField[f]; }).join(', ');
@@ -1815,7 +1836,7 @@ hed pe =&gt; (hed) p.e.</pre>
                 postJson('TaggerFin/Tags/Enable?enabled=false', {}).then(loadTags);
             });
 
-            page.querySelectorAll('.au-tab').forEach(function (b) {
+            page.querySelectorAll('.au-tab, .au-pill').forEach(function (b) {
                 b.addEventListener('click', function () { showTab(b.getAttribute('data-tab')); });
             });
 
@@ -1961,6 +1982,7 @@ hed pe =&gt; (hed) p.e.</pre>
                 return getJson('TaggerFin/LookAlikes').then(function (groups) {
                     lookGroups = groups;
                     var same = groups.filter(function (g) { return g.Kind === 'same'; }).length;
+                    pillCount('lookalikes', 'Look-alikes', groups.length);
                     el('AuLookCount').textContent = same + (same === 1 ? ' set' : ' sets') + ' of the same name spelled differently, ' + (groups.length - same) + ' near misses.';
                     el('AuLookList').innerHTML = groups.map(function (g, n) {
                         return '<div class="au-lookgroup"><span class="au-kind ' + g.Kind + '">' + g.Kind + '</span>' + g.Names.map(function (x, k) {
