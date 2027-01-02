@@ -100,6 +100,10 @@ at the end of the [guide](docs/guide.md#project-layout).
 
 TaggerFin is an independent project, not affiliated with Jellyfin, MusicBrainz or Discogs.
 
+## License
+
+TaggerFin is licensed under the [GNU General Public License v3.0](LICENSE).
+
 ## Support
 
 If TaggerFin is useful to you, you can [buy me a coffee on Ko-fi](https://ko-fi.com/latentsorceress).
