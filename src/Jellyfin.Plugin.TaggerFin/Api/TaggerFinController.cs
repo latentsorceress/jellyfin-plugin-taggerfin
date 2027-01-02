@@ -773,7 +773,7 @@ public class TaggerFinController : ControllerBase
         return Accepted(_unifier.Status);
     }
 
-    /// <summary>The Write tags tab's state: whether it is on, the tag library, and the current batch.</summary>
+    /// <summary>The Write tags tab's state: whether it is on, the tag library, and what is running, waiting and just finished.</summary>
     [HttpGet("Tags/Status")]
     public ActionResult<object> TagStatus() => new
     {
@@ -781,8 +781,19 @@ public class TaggerFinController : ControllerBase
         Library = FileTagger.LibraryVersion(),
         MaxAlbums = FileTagger.MaxAlbumsPerBatch,
         Config.TagBackupDays,
-        Run = _tagger.Status,
+        Jobs = _tagger.Jobs(),
     };
+
+    /// <summary>What TaggerFin did, newest first.</summary>
+    [HttpGet("Log")]
+    public ActionResult<List<LogEntry>> Log([FromServices] ActionLog log, [FromQuery] int limit = 50) =>
+        log.Latest(Math.Clamp(limit, 1, ActionLog.Kept));
+
+    /// <summary>Takes a waiting job out of the queue, or stops a scan. A write that started is never cut short.</summary>
+    [HttpPost("Tags/Cancel")]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public ActionResult CancelTagJob([FromQuery] string id) =>
+        _tagger.Cancel(id) ? NoContent() : Conflict("That job already finished, or can't be stopped.");
 
     /// <summary>Turns the Write tags tab on or off.</summary>
     [HttpPost("Tags/Enable")]
@@ -939,8 +950,11 @@ public class TaggerFinController : ControllerBase
 
     /// <summary>Starts a read-only scan of every file's tags against Jellyfin and album.nfo.</summary>
     [HttpPost("Tags/Scan")]
-    [ProducesResponseType(StatusCodes.Status409Conflict)]
-    public ActionResult ScanTags() => _tagger.StartScan() ? Accepted() : Conflict("Something is already going.");
+    public ActionResult ScanTags()
+    {
+        _tagger.StartScan();
+        return Accepted();
+    }
 
     /// <summary>Totals from the last scan, for the summary line.</summary>
     [HttpGet("Tags/ScanSummary")]
@@ -990,7 +1004,6 @@ public class TaggerFinController : ControllerBase
     [HttpPost("Tags/Write")]
     [ProducesResponseType(StatusCodes.Status202Accepted)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status409Conflict)]
     public ActionResult WriteTags([FromBody] TagRequest request)
     {
         var fields = TagFields.Allowed(request.Process, request.Fields);
@@ -999,7 +1012,7 @@ public class TaggerFinController : ControllerBase
             return BadRequest("Writing tags is turned off.");
         }
 
-        if (request.Confirm != "WRITE")
+        if (!string.Equals(request.Confirm, "WRITE", StringComparison.OrdinalIgnoreCase))
         {
             return BadRequest("Confirm must be WRITE.");
         }
@@ -1009,7 +1022,8 @@ public class TaggerFinController : ControllerBase
             return BadRequest($"Pick a process, at least one field and 1 to {FileTagger.MaxAlbumsPerBatch} albums.");
         }
 
-        return _tagger.StartWrite(request.Process, fields, request.AlbumIds) ? Accepted() : Conflict("A tag batch is already going.");
+        _tagger.StartWrite(request.Process, fields, request.AlbumIds);
+        return Accepted();
     }
 
     /// <summary>The tag batches still kept for Undo, newest first.</summary>
@@ -1026,9 +1040,11 @@ public class TaggerFinController : ControllerBase
 
     /// <summary>Puts a batch's files back from its backups (only files nothing changed since).</summary>
     [HttpPost("Tags/Undo")]
-    [ProducesResponseType(StatusCodes.Status409Conflict)]
-    public ActionResult UndoTags([FromQuery] string batch) =>
-        _tagger.StartUndo(batch) ? Accepted() : Conflict("A tag batch is already going.");
+    public ActionResult UndoTags([FromQuery] string batch)
+    {
+        _tagger.StartUndo(batch);
+        return Accepted();
+    }
 
     /// <summary>Space used by preview reports and undo records.</summary>
     [HttpGet("Storage")]

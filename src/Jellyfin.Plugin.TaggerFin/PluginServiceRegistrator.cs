@@ -12,6 +12,7 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
     {
         serviceCollection.AddSingleton<MusicBrainzClient>();
         serviceCollection.AddSingleton<Discogs.DiscogsClient>();
+        serviceCollection.AddSingleton<ActionLog>();
         serviceCollection.AddSingleton<TagUnifier>();
         serviceCollection.AddSingleton<Tagging.FileTagger>();
         serviceCollection.AddHostedService<Tasks.ScanWhenMusicIsAdded>();

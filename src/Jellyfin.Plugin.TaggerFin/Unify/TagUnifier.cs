@@ -44,13 +44,15 @@ public sealed class TagUnifier
     private readonly MusicBrainzClient _musicBrainz;
     private readonly Discogs.DiscogsClient _discogs;
     private readonly Tagging.FileTagger _tagger;
+    private readonly ActionLog _log;
     private readonly ILogger<TagUnifier> _logger;
     private readonly SemaphoreSlim _running = new(1, 1);
     private readonly object _statusLock = new();
     private RunStatus _status = new();
 
-    public TagUnifier(ILibraryManager libraryManager, MusicBrainzClient musicBrainz, Discogs.DiscogsClient discogs, Tagging.FileTagger tagger, ILogger<TagUnifier> logger)
+    public TagUnifier(ILibraryManager libraryManager, MusicBrainzClient musicBrainz, Discogs.DiscogsClient discogs, Tagging.FileTagger tagger, ActionLog log, ILogger<TagUnifier> logger)
     {
+        _log = log;
         _libraryManager = libraryManager;
         _musicBrainz = musicBrainz;
         _discogs = discogs;
@@ -122,7 +124,8 @@ public sealed class TagUnifier
             progress.Report(p);
         });
 
-        string message;
+        var state = "Done";
+        var message = string.Empty;
         try
         {
             message = await RunCoreAsync(scope, dryRun, only, tracked, cancellationToken).ConfigureAwait(false);
@@ -130,11 +133,13 @@ public sealed class TagUnifier
         catch (OperationCanceledException)
         {
             message = "Cancelled.";
+            state = "Cancelled";
             throw;
         }
         catch (Exception ex)
         {
             message = "Failed: " + ex.Message;
+            state = "Failed";
             _logger.LogError(ex, "TaggerFin run failed");
             throw;
         }
@@ -144,6 +149,7 @@ public sealed class TagUnifier
             {
                 _status.Running = false;
                 _status.Finished = DateTime.Now;
+                Log(dryRun ? "Preview" : "Apply", Title(scope, only), message, _status.Started ?? DateTime.Now, state);
             }
 
             _running.Release();
@@ -157,6 +163,21 @@ public sealed class TagUnifier
 
         return true;
     }
+
+    private static string Title(RunScope scope, RunFilter? only)
+    {
+        var what = scope switch
+        {
+            RunScope.AlbumArtists => "Album artists",
+            RunScope.Genres => "Genres",
+            RunScope.NfoFiles => "album.nfo files",
+            _ => "Automatic run",
+        };
+        return only?.Artists is { Count: > 0 } artists ? $"{what}: {Tagging.FileTagger.Shorten([.. artists])}" : what;
+    }
+
+    private void Log(string kind, string title, string message, DateTime started, string state = "Done") =>
+        _log.Add(new LogEntry { Started = started, Finished = DateTime.Now, Kind = kind, Title = title, State = state, Message = message });
 
     /// <summary>A started run whose result nobody awaits (the settings page polls <see cref="Status"/>).</summary>
     public bool StartInBackground(RunScope scope, bool apply, RunFilter? only = null)
@@ -686,6 +707,7 @@ public sealed class TagUnifier
     public async Task<string> UndoLastRunAsync(IProgress<double> progress, CancellationToken cancellationToken)
     {
         await _running.WaitAsync(cancellationToken).ConfigureAwait(false);
+        var undoStarted = DateTime.Now;
         try
         {
             var plugin = Plugin.Instance!;
@@ -748,6 +770,7 @@ public sealed class TagUnifier
             plugin.Configuration.LastRunReport = msg;
             plugin.SaveConfiguration();
             _logger.LogInformation("TaggerFin: {Message}", msg);
+            Log("Undo", "Undo the last run", msg, undoStarted);
             progress.Report(100);
             return msg;
         }
@@ -829,7 +852,9 @@ public sealed class TagUnifier
             }
 
             _logger.LogInformation("TaggerFin purged {Previews} preview reports and {Runs} undo records, {MB} MB", previewCount, runCount, freed >> 20);
-            return $"Deleted {previewCount} preview reports and {runCount} undo records, {Tagging.FileTagger.FormatBytes(freed)} freed.";
+            var message = $"Deleted {previewCount} preview reports and {runCount} undo records, {Tagging.FileTagger.FormatBytes(freed)} freed.";
+            Log("Purge", "Purge reports and undo records", message, DateTime.Now);
+            return message;
         }
         finally
         {

@@ -28,6 +28,14 @@
                 #TaggerFinConfigPage .au-pager { display:flex; gap:.6em; align-items:center; justify-content:center; margin:1em 0; }
                 #TaggerFinConfigPage .au-muted { opacity:.65; font-size:.9em; }
                 #TaggerFinConfigPage .au-status { margin:.5em 0 1em; min-height:1.4em; }
+                #TaggerFinConfigPage .au-barline { height:.45em; margin:.4em 0; border-radius:1em; background:rgba(255,255,255,.15); overflow:hidden; }
+                #TaggerFinConfigPage .au-barline > div { height:100%; border-radius:1em; background:#00a4dc; transition:width .4s; }
+                #TaggerFinConfigPage .au-job { padding:.7em .9em; margin-bottom:.5em; border-radius:.3em; background:rgba(255,255,255,.06); }
+                #TaggerFinConfigPage .au-jobhead { display:flex; align-items:baseline; gap:.6em; }
+                #TaggerFinConfigPage .au-jobtitle { flex:1; min-width:0; overflow-wrap:anywhere; }
+                #TaggerFinConfigPage .au-jobstate { white-space:nowrap; font-size:.9em; }
+                #TaggerFinConfigPage .au-job[data-state="Queued"] .au-barline > div { background:#888; }
+                #TaggerFinConfigPage .au-job[data-state="Failed"] { border-left:.25em solid #e5534b; }
                 #TaggerFinConfigPage .au-bar input[type=text], #TaggerFinConfigPage .au-field input { padding:.45em .6em; background:rgba(255,255,255,.08); color:inherit; border:1px solid rgba(255,255,255,.2); border-radius:.25em; }
                 #TaggerFinConfigPage .au-field { display:block; }
                 #TaggerFinConfigPage .au-field input { width:100%; box-sizing:border-box; margin-top:.3em; }
@@ -124,6 +132,12 @@
             </div>
 
             <div class="au-status" id="TaggerFinStatus"></div>
+            <div id="AuJobs" role="status"></div>
+            <details id="AuLog" style="margin-bottom:1em">
+                <summary class="au-muted">Action log</summary>
+                <div id="AuLogList" style="margin-top:.5em"></div>
+                <button type="button" class="au-btn" id="AuLogMore" hidden>Show more</button>
+            </details>
 
             <div class="au-panel" data-panel="albumartists">
                 <p class="au-muted">Renames the last album-artist run found. Every rename is ticked to <b>apply</b>; untick one to keep
@@ -1318,13 +1332,17 @@ hed pe =&gt; (hed) p.e.</pre>
 
 
 
+            function bar(p) {
+                var n = Math.max(0, Math.min(100, Math.round(p || 0)));
+                return '<div class="au-barline" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + n + '"><div style="width:' + n + '%"></div></div>';
+            }
+
             function setStatus(s) {
                 var el2 = el('TaggerFinStatus');
                 if (!s || (!s.Running && !s.Message)) { el2.textContent = ''; return; }
                 var what = { AlbumArtists: 'Album artists', Genres: 'Genres', Automatic: 'Automatic run', NfoFiles: 'NFO files' }[s.Scope] || s.Scope;
-                el2.textContent = s.Running
-                    ? what + ' ' + (s.Apply ? 'applying' : 'preview') + ' running: ' + Math.round(s.Progress || 0) + '%'
-                    : what + ': ' + s.Message;
+                if (!s.Running) { el2.textContent = what + ': ' + s.Message; return; }
+                el2.innerHTML = esc(what + ' ' + (s.Apply ? 'applying' : 'preview') + ' running: ' + Math.round(s.Progress || 0) + '%') + bar(s.Progress);
             }
 
             function poll() {
@@ -1335,6 +1353,7 @@ hed pe =&gt; (hed) p.e.</pre>
                     } else if (polling) {
                         clearInterval(polling);
                         polling = null;
+                        loadLog();
                         if (state[current]) { loadList(current); }
                         load();
                     }
@@ -1377,30 +1396,79 @@ hed pe =&gt; (hed) p.e.</pre>
                     el('AuTagWriteHelp').textContent = st.Enabled ? 'Preview first. You will be asked twice.' : 'Turn writing on (above) to write.';
                     updatePicked();
                     if (!st.Library) { Dashboard.alert('The tag library did not load, so tags cannot be written. Check Jellyfin\'s log.'); }
-                    showTagRun(st.Run);
+                    showJobs(st.Jobs);
                     loadScanSummary();
                     loadTagAlbums(); loadBatches();
                 });
             }
 
-            function showTagRun(run) {
-                if (run && run.Running) {
-                    el('TaggerFinStatus').textContent = (run.Message || 'Working…') + ' (' + Math.round(run.Progress || 0) + '%)';
-                    if (!tags.polling) {
-                        tags.polling = setInterval(function () {
-                            getJson('TaggerFin/Tags/Status').then(function (st) {
-                                if (!st.Run.Running) {
-                                    clearInterval(tags.polling); tags.polling = null;
-                                    el('TaggerFinStatus').textContent = st.Run.Message || 'Done.';
-                                    tags.picked = {}; tags.previewKey = null; el('AuTagFiles').innerHTML = ''; el('AuTagSummary').textContent = '';
-                                    loadTagAlbums(); loadBatches(); loadScanSummary();
-                                } else { showTagRun(st.Run); }
-                            });
-                        }, 2000);
-                    }
-                } else if (run && run.Message && run.Finished) {
-                    el('TaggerFinStatus').textContent = run.Message;
+            // ---- what is running, waiting and just finished -------------------------------------------
+            var jobStates = { Queued: 'Waiting', Running: 'Running', Done: 'Done', Failed: 'Failed', Cancelled: 'Cancelled' };
+
+            function showJobs(jobs) {
+                var active = jobs.filter(function (j) { return !j.Finished; });
+                var finished = jobs.filter(function (j) { return j.Finished; });
+                var place = {};   // writes and scans queue apart
+                function card(j) {
+                    var state = jobStates[j.State] || j.State;
+                    if (j.State === 'Queued') { place[j.Kind === 'Scan'] = (place[j.Kind === 'Scan'] || 0) + 1; state = 'Waiting, number ' + place[j.Kind === 'Scan']; }
+                    if (j.State === 'Running') { state += ' · ' + Math.round(j.Progress) + '%'; }
+                    return '<div class="au-job" data-state="' + esc(j.State) + '"><div class="au-jobhead"><span class="au-jobtitle"><b>' + esc(j.Title) + '</b></span>' +
+                        '<span class="au-jobstate ' + (j.State === 'Done' ? 'au-ok' : j.State === 'Failed' ? 'au-flag' : 'au-muted') + '">' + esc(state) + '</span>' +
+                        (j.CanCancel ? '<button type="button" class="au-btn" data-job="' + esc(j.Id) + '">' + (j.State === 'Queued' ? 'Cancel' : 'Stop') + '</button>' : '') + '</div>' +
+                        (j.Finished ? '' : bar(j.Progress)) +
+                        '<div class="au-muted">' + (j.Finished ? esc(new Date(j.Finished).toLocaleTimeString()) + ' · ' : '') + esc(j.Message) + '</div></div>';
                 }
+                // Only the last finished job stays here; the rest are in the action log.
+                finished.sort(function (a, b) { return new Date(b.Finished) - new Date(a.Finished); });
+                el('AuJobs').innerHTML = active.map(card).join('') + finished.slice(0, 1).map(card).join('');
+                el('AuJobs').querySelectorAll('[data-job]').forEach(function (b) {
+                    b.addEventListener('click', function () {
+                        postJson('TaggerFin/Tags/Cancel?id=' + encodeURIComponent(b.getAttribute('data-job')), {}).then(pollJobs, pollJobs);
+                    });
+                });
+
+                var ids = finished.map(function (j) { return j.Id; });
+                var fresh = tags.finished && ids.some(function (id) { return tags.finished.indexOf(id) < 0; });
+                tags.finished = ids;
+                if (fresh && current === 'tags') { loadTagAlbums(); loadBatches(); loadScanSummary(); }
+                if (fresh) { loadLog(); }
+                clearTimeout(tags.polling);
+                if (active.length && document.body.contains(page)) { tags.polling = setTimeout(pollJobs, 1500); }
+            }
+
+            var logShown = 20;
+
+            function loadLog() {
+                if (!el('AuLog').open) { return Promise.resolve(); }
+                return getJson('TaggerFin/Log', { limit: logShown + 1 }).then(function (list) {
+                    var open = Array.prototype.map.call(el('AuLogList').querySelectorAll('details[open]'), function (d) { return d.getAttribute('data-at'); });
+                    el('AuLogMore').hidden = list.length <= logShown;
+                    el('AuLogList').innerHTML = list.slice(0, logShown).map(function (e) {
+                        var secs = Math.round((new Date(e.Finished) - new Date(e.Started)) / 1000);
+                        var took = secs < 1 ? '' : secs < 60 ? ', took ' + secs + ' s' : ', took ' + Math.round(secs / 60) + ' min';
+                        var title = e.Kind === 'Preview' || e.Kind === 'Apply' ? e.Kind + ': ' + e.Title : e.Title;
+                        return '<div class="au-job" data-state="' + esc(e.State) + '"><div class="au-jobhead"><span class="au-jobtitle"><b>' + esc(title) + '</b></span>' +
+                            '<span class="au-jobstate ' + (e.State === 'Done' ? 'au-ok' : e.State === 'Failed' ? 'au-flag' : 'au-muted') + '">' + esc(jobStates[e.State] || e.State) + '</span></div>' +
+                            '<div class="au-muted">' + esc(new Date(e.Finished).toLocaleString() + took) + '</div><div>' + esc(e.Message) + '</div>' +
+                            (e.Details.length ? '<details data-at="' + esc(e.Finished) + '"' + (open.indexOf(e.Finished) < 0 ? '' : ' open') + '><summary class="au-muted">Details (' + e.Details.length + ')</summary>' +
+                                e.Details.map(function (d) { return '<div class="au-muted" style="overflow-wrap:anywhere">' + esc(d) + '</div>'; }).join('') + '</details>' : '') + '</div>';
+                    }).join('') || '<p class="au-muted">Nothing yet. Scans, previews, applies, writes, undos and purges are listed here.</p>';
+                });
+            }
+
+            el('AuLog').addEventListener('toggle', loadLog);
+            el('AuLogMore').addEventListener('click', function () { logShown += 50; loadLog(); });
+
+            function pollJobs() {
+                clearTimeout(tags.polling);
+                return getJson('TaggerFin/Tags/Status').then(function (st) { showJobs(st.Jobs); }, function () {
+                    tags.polling = setTimeout(pollJobs, 5000);
+                });
+            }
+
+            function queued() {
+                return pollJobs().then(function () { el('AuJobs').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
             }
 
             function loadTagAlbums() {
@@ -1565,8 +1633,8 @@ hed pe =&gt; (hed) p.e.</pre>
 
             el('AuTagScan').addEventListener('click', function () {
                 postJson('TaggerFin/Tags/Scan', {}).then(function () {
-                    getJson('TaggerFin/Tags/Status').then(function (st) { showTagRun(st.Run); });
-                }, function () { Dashboard.alert('Something is already going.'); });
+                    queued();
+                }, function () { Dashboard.alert('Could not start the scan.'); });
             });
 
             function fmtBytes(n) { return n >= 1073741824 ? (n / 1073741824).toFixed(1) + ' GB' : (n / 1048576).toFixed(1) + ' MB'; }
@@ -1575,7 +1643,7 @@ hed pe =&gt; (hed) p.e.</pre>
                 if (!window.confirm(batch ? 'Delete this batch\'s backups to free space? It can\'t be undone after that. Its albums stay marked as written.'
                     : 'Delete the backups of every batch to free space? None of them can be undone after that. Their albums stay marked as written.')) { return; }
                 postJsonFor('TaggerFin/Tags/Purge' + (batch ? '?batch=' + encodeURIComponent(batch) : ''), {}).then(function (r) {
-                    el('TaggerFinStatus').textContent = r.Message; loadBatches();
+                    el('TaggerFinStatus').textContent = r.Message; loadBatches(); loadLog();
                 }, function () { Dashboard.alert('A tag batch is going. Purge when it finishes.'); });
             }
 
@@ -1592,7 +1660,7 @@ hed pe =&gt; (hed) p.e.</pre>
             function purgeStorage(query, question) {
                 if (!window.confirm(question)) { return; }
                 postJsonFor('TaggerFin/Storage/Purge?' + query, {}).then(function (r) {
-                    el('TaggerFinStatus').textContent = r.Message; loadStorage();
+                    el('TaggerFinStatus').textContent = r.Message; loadStorage(); loadLog();
                 }, function () { Dashboard.alert('A run is going. Try again when it finishes.'); });
             }
 
@@ -1626,8 +1694,8 @@ hed pe =&gt; (hed) p.e.</pre>
                         b.addEventListener('click', function () {
                             if (!window.confirm('Put every file of this batch back as it was before? Files changed since are left alone.')) { return; }
                             postJson('TaggerFin/Tags/Undo?batch=' + encodeURIComponent(b.getAttribute('data-undo')), {}).then(function () {
-                                getJson('TaggerFin/Tags/Status').then(function (st) { showTagRun(st.Run); });
-                            }, function () { Dashboard.alert('A tag batch is already going.'); });
+                                queued();
+                            }, function () { Dashboard.alert('Could not start the undo.'); });
                         });
                     });
                 });
@@ -1661,11 +1729,13 @@ hed pe =&gt; (hed) p.e.</pre>
                 var summary = el('AuTagSummary').textContent;
                 if (!window.confirm('Write tags into the music files?\n\n' + summary + '\n\nEvery file is backed up first.')) { return; }
                 var typed = window.prompt('Type WRITE to change these files.');
-                if (typed !== 'WRITE') { return; }
+                if (typed === null) { return; }
+                if (typed.trim().toUpperCase() !== 'WRITE') { Dashboard.alert('Nothing was written: the word to type is WRITE.'); return; }
                 postJson('TaggerFin/Tags/Write', { Process: tags.process, Fields: tagFields(), AlbumIds: pickedIds(), Confirm: 'WRITE' }).then(function () {
-                    el('AuTagWrite').disabled = true;
-                    getJson('TaggerFin/Tags/Status').then(function (st) { showTagRun(st.Run); });
-                }, function () { Dashboard.alert('Could not start: a batch is already going, or writing is off.'); });
+                    tags.picked = {}; tags.previewKey = null; el('AuTagFiles').innerHTML = ''; el('AuTagSummary').textContent = '';
+                    loadTagAlbums(); updatePicked();
+                    queued();
+                }, function () { Dashboard.alert('Nothing was written: writing tags is off, or the selection is not valid.'); });
             });
 
             page.querySelectorAll('.au-process button').forEach(function (b) {
@@ -1782,7 +1852,9 @@ hed pe =&gt; (hed) p.e.</pre>
                 load();
                 showTab(current);
                 poll();
+                pollJobs();
             });
+            page.addEventListener('pagehide', function () { clearTimeout(tags.polling); });
 
             el('TaggerFinConfigForm').addEventListener('submit', function (e) {
                 e.preventDefault();

@@ -133,13 +133,18 @@ public sealed class FileTagger
     private readonly ILibraryManager _libraryManager;
     private readonly ILogger<FileTagger> _logger;
     private readonly SemaphoreSlim _running = new(1, 1);
-    private readonly object _statusLock = new();
-    private RunStatus _status = new();
+    private readonly ActionLog _log;
+    private readonly TagQueue _scans;
+    private readonly TagQueue _writes;
+    private readonly HashSet<Guid> _openAlbums = [];
 
-    public FileTagger(ILibraryManager libraryManager, ILogger<FileTagger> logger)
+    public FileTagger(ILibraryManager libraryManager, ActionLog log, ILogger<FileTagger> logger)
     {
+        _log = log;
         _libraryManager = libraryManager;
         _logger = logger;
+        _scans = new TagQueue(new SemaphoreSlim(1, 1), log, logger);
+        _writes = new TagQueue(_running, log, logger);
     }
 
     private static string BackupRoot => System.IO.Path.Combine(Plugin.Instance!.DataFolderPath, "tag-backups");
@@ -173,43 +178,41 @@ public sealed class FileTagger
     }
 
     /// <summary>
-    /// Starts reading every file's tags (read only) and comparing them with Jellyfin and album.nfo,
-    /// so the picker can show which albums need tagging. False if something is already going.
+    /// Queues reading every file's tags (read only) and comparing them with Jellyfin and album.nfo,
+    /// so the picker can show which albums need tagging.
     /// </summary>
-    public bool StartScan()
+    public void StartScan()
     {
-        if (!_running.Wait(0))
+        // Pressing the button again doesn't line up a second full scan.
+        if (!_scans.Jobs().Any(j => j.Title == FullScan && j.Finished is null))
         {
-            return false;
+            _scans.Add(new TagJob { Kind = TagQueue.Scan, Title = FullScan, Work = job => ScanAlbums(Albums(), job) });
         }
-
-        SetStatus(new RunStatus { Running = true, Scope = "ScanTags", Apply = false, Started = DateTime.Now });
-        _ = Task.Run(() => Guarded(() => Task.FromResult(ScanAlbums(Albums(), CancellationToken.None))));
-        return true;
     }
 
-    /// <summary>
-    /// The same, for only the albums that are new or whose songs changed since they were last read.
-    /// Waits for a batch or scan that is already going.
-    /// </summary>
+    private const string FullScan = "Scan all music files";
+
+    /// <summary>The same, for only the albums that are new or whose songs changed since they were last read.</summary>
     public async Task ScanNewAsync(IProgress<double> progress, CancellationToken cancellationToken)
     {
-        await _running.WaitAsync(cancellationToken).ConfigureAwait(false);
-        SetStatus(new RunStatus { Running = true, Scope = "ScanTags", Apply = false, Started = DateTime.Now, Message = "Looking for new music files" });
-        await Guarded(
-            () =>
+        var job = _scans.Add(new TagJob
+        {
+            Kind = TagQueue.Scan,
+            Title = "Scan new music files",
+            Work = job =>
             {
+                job.Report(0, "Looking for new music files");
                 var scans = ScanResults();
                 var albums = Albums().Where(a =>
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
+                    job.Stop.Token.ThrowIfCancellationRequested();
                     return NeedsScan(scans.GetValueOrDefault(a.Id), Tracks(a).Select(t => t.DateLastSaved).ToList());
                 }).ToList();
-                return Task.FromResult(albums.Count == 0
-                    ? "No new or changed music files."
-                    : ScanAlbums(albums, cancellationToken, progress));
+                return albums.Count == 0 ? "No new or changed music files." : ScanAlbums(albums, job, progress);
             },
-            rethrow: true).ConfigureAwait(false);
+        });
+        using var stop = cancellationToken.Register(() => _scans.Cancel(job.Id));
+        await job.Completion.Task.ConfigureAwait(false);
     }
 
     /// <summary>True for an album whose files were never read, or had songs added, removed or saved by Jellyfin since.</summary>
@@ -218,33 +221,28 @@ public sealed class FileTagger
         || scan.Files != songsSavedUtc.Count
         || songsSavedUtc.Any(d => d.Ticks > scan.Scanned.ToUniversalTime().Ticks);
 
-    private string ScanAlbums(List<MusicAlbum> albums, CancellationToken cancellationToken, IProgress<double>? progress = null)
+    private string ScanAlbums(List<MusicAlbum> albums, TagJob job, IProgress<double>? progress = null)
     {
         int i = 0, needs = 0;
         foreach (var album in albums)
         {
-            if (cancellationToken.IsCancellationRequested)
+            if (job.Stop.IsCancellationRequested)
             {
                 SaveScan();
-                cancellationToken.ThrowIfCancellationRequested();
+                job.Stop.Token.ThrowIfCancellationRequested();
             }
 
-            var result = ScanAlbum(album);
-            if (result.NamesGenres > 0)
+
+            if (ScanAndStore(album).NamesGenres > 0)
             {
                 needs++;
             }
 
-            lock (_scanLock)
+            i++;
+            progress?.Report(100.0 * i / albums.Count);
+            job.Report(100.0 * i / albums.Count, $"Album {i} of {albums.Count}, {needs} need album artist or genre tags so far");
+            if (i % 25 == 0)
             {
-                ScanResults();
-                _scan![album.Id] = result;
-            }
-
-            progress?.Report(100.0 * (i + 1) / albums.Count);
-            if (++i % 25 == 0)
-            {
-                Progress(100.0 * i / albums.Count, $"Scanning files: album {i} of {albums.Count}, {needs} need album artist or genre tags so far");
                 SaveScan();
             }
         }
@@ -255,7 +253,7 @@ public sealed class FileTagger
 
     /// <summary>
     /// Reads just these albums' files (read only) and stores the results, for the page being browsed.
-    /// Skipped while a batch or full scan is running, so it never competes with a write.
+    /// Skipped while a batch is being written, so the page never waits for one.
     /// </summary>
     public void ScanSome(IEnumerable<Guid> ids)
     {
@@ -269,12 +267,7 @@ public sealed class FileTagger
             var wanted = ids.ToHashSet();
             foreach (var album in Albums().Where(a => wanted.Contains(a.Id)))
             {
-                var result = ScanAlbum(album);
-                lock (_scanLock)
-                {
-                    ScanResults();
-                    _scan![album.Id] = result;
-                }
+                ScanAndStore(album);
             }
 
             SaveScan();
@@ -282,6 +275,46 @@ public sealed class FileTagger
         finally
         {
             _running.Release();
+        }
+    }
+
+    private AlbumScan ScanAndStore(MusicAlbum album) => WithAlbum(album.Id, () =>
+    {
+        var result = ScanAlbum(album);
+        lock (_scanLock)
+        {
+            ScanResults();
+            _scan![album.Id] = result;
+        }
+
+        return result;
+    });
+
+    /// <summary>
+    /// Scans and writes run side by side, but never on the same album: a scan would read half-written
+    /// files, or store what it read before the write.
+    /// </summary>
+    private T WithAlbum<T>(Guid albumId, Func<T> work)
+    {
+        lock (_openAlbums)
+        {
+            while (!_openAlbums.Add(albumId))
+            {
+                Monitor.Wait(_openAlbums);
+            }
+        }
+
+        try
+        {
+            return work();
+        }
+        finally
+        {
+            lock (_openAlbums)
+            {
+                _openAlbums.Remove(albumId);
+                Monitor.PulseAll(_openAlbums);
+            }
         }
     }
 
@@ -371,22 +404,12 @@ public sealed class FileTagger
         }
     }
 
-    public bool IsRunning => _running.CurrentCount == 0;
+    public bool IsScanning => _scans.IsWorking;
 
-    public RunStatus Status
-    {
-        get
-        {
-            lock (_statusLock)
-            {
-                return new RunStatus
-                {
-                    Running = _status.Running, Scope = _status.Scope, Apply = _status.Apply, Progress = _status.Progress,
-                    Started = _status.Started, Finished = _status.Finished, Message = _status.Message,
-                };
-            }
-        }
-    }
+    /// <summary>Running, waiting and just finished: the writes and undos, and the scans beside them.</summary>
+    public List<TagJob> Jobs() => [.. _writes.Jobs(), .. _scans.Jobs()];
+
+    public bool Cancel(string jobId) => _writes.Cancel(jobId) || _scans.Cancel(jobId);
 
     /// <summary>The tag library's version, or null if it cannot be loaded.</summary>
     public static string? LibraryVersion()
@@ -442,31 +465,27 @@ public sealed class FileTagger
         return preview;
     }
 
-    /// <summary>Starts a batch in the background. False if one is already going or writing is off.</summary>
-    public bool StartWrite(string process, string[] fields, IReadOnlyList<Guid> albumIds)
+    /// <summary>Queues a batch. Batches go one at a time, beside any scan.</summary>
+    public void StartWrite(string process, string[] fields, IReadOnlyList<Guid> albumIds)
     {
-        if (!Plugin.Instance!.Configuration.TagWritingEnabled || !_running.Wait(0))
+        var names = albumIds.Select(id => _libraryManager.GetItemById(id)?.Name).OfType<string>().ToList();
+        _writes.Add(new TagJob
         {
-            return false;
-        }
-
-        SetStatus(new RunStatus { Running = true, Scope = "WriteTags", Apply = true, Started = DateTime.Now });
-        _ = Task.Run(() => Guarded(() => WriteAsync(process, fields, albumIds)));
-        return true;
+            Kind = TagQueue.Write,
+            Title = $"Write {(process == TagFields.ProcessNamesGenres ? "album artist & genres" : "other fields")}: {Shorten(names)}",
+            Work = job => Write(process, fields, albumIds, job),
+        });
     }
 
-    /// <summary>Starts putting a batch's files back. False if something is already going.</summary>
-    public bool StartUndo(string batchId)
+    /// <summary>Queues putting a batch's files back.</summary>
+    public void StartUndo(string batchId)
     {
-        if (!_running.Wait(0))
-        {
-            return false;
-        }
-
-        SetStatus(new RunStatus { Running = true, Scope = "UndoTags", Apply = true, Started = DateTime.Now });
-        _ = Task.Run(() => Guarded(() => Task.FromResult(Undo(batchId))));
-        return true;
+        var names = Batches().FirstOrDefault(b => b.Id == batchId)?.AlbumNames ?? [];
+        _writes.Add(new TagJob { Kind = TagQueue.Undo, Title = $"Undo: {Shorten(names)}", Work = job => Undo(batchId, job) });
     }
+
+    internal static string Shorten(IReadOnlyList<string> names) =>
+        string.Join(", ", names.Take(2)) + (names.Count > 2 ? $" and {names.Count - 2} more" : string.Empty);
 
     /// <summary>
     /// Deletes the backups of one batch (or every batch, with null) to free space, keeping its record,
@@ -500,7 +519,9 @@ public sealed class FileTagger
             }
 
             _logger.LogInformation("TaggerFin purged the backups of {Count} tag batches, {MB} MB", count, freed >> 20);
-            return $"Purged the backups of {count} batch{(count == 1 ? string.Empty : "es")}, {FormatBytes(freed)} freed.";
+            var message = $"Purged the backups of {count} batch{(count == 1 ? string.Empty : "es")}, {FormatBytes(freed)} freed.";
+            _log.Add(new LogEntry { Started = DateTime.Now, Finished = DateTime.Now, Kind = "Purge", Title = "Purge tag backups", Message = message });
+            return message;
         }
         finally
         {
@@ -538,62 +559,17 @@ public sealed class FileTagger
             .ToList();
     }
 
-    private async Task Guarded(Func<Task<string>> work, bool rethrow = false)
-    {
-        var message = string.Empty;
-        try
-        {
-            message = await work().ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (rethrow)
-        {
-            message = "Stopped.";
-            throw;
-        }
-        catch (Exception ex)
-        {
-            message = "Failed: " + ex.Message;
-            _logger.LogError(ex, "TaggerFin tag work failed");
-            if (rethrow)
-            {
-                throw;
-            }
-        }
-        finally
-        {
-            lock (_statusLock)
-            {
-                _status.Running = false;
-                _status.Finished = DateTime.Now;
-                _status.Progress = 100;
-                _status.Message = message;
-            }
-
-            _running.Release();
-        }
-    }
-
-    private void SetStatus(RunStatus status)
-    {
-        lock (_statusLock)
-        {
-            _status = status;
-        }
-    }
-
-    private void Progress(double p, string message)
-    {
-        lock (_statusLock)
-        {
-            _status.Progress = p;
-            _status.Message = message;
-        }
-    }
-
-    private async Task<string> WriteAsync(string process, string[] fields, IReadOnlyList<Guid> albumIds)
+    private string Write(string process, string[] fields, IReadOnlyList<Guid> albumIds, TagJob job)
     {
         var plugin = Plugin.Instance!;
         var cfg = plugin.Configuration;
+        if (!cfg.TagWritingEnabled)
+        {
+            job.Problem = true;
+            return "Not started: writing tags was turned off while this waited.";
+        }
+
+        job.Report(0, "Getting ready");
         Prune();
 
         var refused = new List<string>();
@@ -607,51 +583,71 @@ public sealed class FileTagger
             Fields = fields,
             Expires = started.AddDays(Math.Max(1, cfg.TagBackupDays)),
         };
+        // Queued batches can start in the same second; each needs a folder (and so an Undo) of its own.
+        var baseId = batch.Id;
+        for (var n = 2; Directory.Exists(System.IO.Path.Combine(BackupRoot, batch.Id)); n++)
+        {
+            batch.Id = $"{baseId}-{n}";
+        }
+
         var folder = System.IO.Path.Combine(BackupRoot, batch.Id);
         Directory.CreateDirectory(folder);
 
         // Room for a copy of every file, plus 1 GB to spare.
-        var needed = albums.SelectMany(Tracks).Select(t => new FileInfo(t.Path)).Where(f => f.Exists).Sum(f => f.Length);
+        var tracks = albums.ToDictionary(a => a.Id, a => Tracks(a).ToList());
+        var total = tracks.Values.Sum(t => t.Count);
+        var needed = tracks.Values.SelectMany(t => t).Select(t => new FileInfo(t.Path)).Where(f => f.Exists).Sum(f => f.Length);
         var free = new DriveInfo(System.IO.Path.GetPathRoot(System.IO.Path.GetFullPath(folder))!).AvailableFreeSpace;
         if (free < needed + (1L << 30))
         {
             Directory.Delete(folder, true);
+            job.Problem = true;
             return $"Not started: the backups need {needed / (1 << 20)} MB and only {free / (1 << 20)} MB is free.";
         }
 
-        int done = 0, written = 0, unchanged = 0;
+        int done = 0, files = 0, written = 0, unchanged = 0;
         string? stop = null;
         foreach (var album in albums)
         {
             var albumOk = true;
-            foreach (var track in Tracks(album))
+            var writtenBefore = written;
+            WithAlbum(album.Id, () =>
             {
-                try
+                foreach (var track in tracks[album.Id])
                 {
-                    var result = WriteOne(track, album, fields, folder);
-                    if (result is null)
+                    job.Report(100.0 * files++ / total, $"File {files} of {total}, album {done + 1} of {albums.Count}: {album.Name}");
+                    try
                     {
-                        unchanged++;
-                        continue;
-                    }
+                        var result = WriteOne(track, album, fields, folder);
+                        if (result is null)
+                        {
+                            unchanged++;
+                            continue;
+                        }
 
-                    batch.Files.Add(result);
-                    written++;
+                        batch.Files.Add(result);
+                        written++;
+                    }
+                    catch (Exception ex) when (ex is TagLib.UnsupportedFormatException or TagLib.CorruptFileException)
+                    {
+                        // Not a format the tag library writes: the file is left exactly as it was.
+                        _logger.LogInformation("TaggerFin left {File} alone: {Error}", track.Path, ex.Message);
+                        job.Details.Add($"Left alone, can't be read: {track.Path} ({ex.Message})");
+                    }
+                    catch (Exception ex)
+                    {
+                        batch.Failed++;
+                        albumOk = false;
+                        stop = $"Stopped at {track.Path}: {ex.Message}";
+                        _logger.LogError(ex, "TaggerFin stopped writing tags at {File}", track.Path);
+                        break;
+                    }
                 }
-                catch (Exception ex) when (ex is TagLib.UnsupportedFormatException or TagLib.CorruptFileException)
-                {
-                    // Not a format the tag library writes: the file is left exactly as it was.
-                    _logger.LogInformation("TaggerFin left {File} alone: {Error}", track.Path, ex.Message);
-                }
-                catch (Exception ex)
-                {
-                    batch.Failed++;
-                    albumOk = false;
-                    stop = $"Stopped at {track.Path}: {ex.Message}";
-                    _logger.LogError(ex, "TaggerFin stopped writing tags at {File}", track.Path);
-                    break;
-                }
-            }
+
+                return albumOk;
+            });
+            job.Details.Add($"{album.AlbumArtists.FirstOrDefault()} - {album.Name}: {written - writtenBefore} of {tracks[album.Id].Count} files written" +
+                (albumOk ? string.Empty : ", then stopped"));
 
             if (albumOk)
             {
@@ -662,14 +658,9 @@ public sealed class FileTagger
             }
 
             // What the files look like now, for the picker.
-            lock (_scanLock)
-            {
-                ScanResults();
-                _scan![album.Id] = ScanAlbum(album);
-            }
+            ScanAndStore(album);
 
             done++;
-            Progress(100.0 * done / Math.Max(albums.Count, 1), $"Writing tags: album {done} of {albums.Count}, {written} files written");
             Save(batch, folder);
             if (stop is not null)
             {
@@ -677,9 +668,11 @@ public sealed class FileTagger
             }
         }
 
+        job.Details.AddRange(refused.Select(x => "Refused: " + x));
         batch.Message = (stop is null ? "Done" : stop) +
             $". {written} files written in {batch.Albums.Count} albums, {unchanged} already matched" +
             (refused.Count > 0 ? $", {refused.Count} albums refused (written before or not found)" : string.Empty) + ".";
+        job.Problem = stop is not null || albums.Count == 0;
         Save(batch, folder);
         SaveScan();
         plugin.SaveConfiguration();
@@ -745,7 +738,7 @@ public sealed class FileTagger
         return new BatchFile { Path = track.Path, Backup = backup, Size = info.Length, WrittenTicks = info.LastWriteTimeUtc.Ticks };
     }
 
-    private string Undo(string batchId)
+    private string Undo(string batchId, TagJob job)
     {
         var plugin = Plugin.Instance!;
         var folder = System.IO.Path.Combine(BackupRoot, System.IO.Path.GetFileName(batchId));
@@ -769,7 +762,7 @@ public sealed class FileTagger
         int restored = 0, changedSince = 0, i = 0;
         foreach (var f in batch.Files)
         {
-            Progress(100.0 * i++ / Math.Max(batch.Files.Count, 1), $"Putting files back: {restored} of {batch.Files.Count}");
+            job.Report(100.0 * i++ / batch.Files.Count, $"Putting back file {i} of {batch.Files.Count}");
             var info = new FileInfo(f.Path);
 
             // Only if nothing changed the file since this batch wrote it.
@@ -781,12 +774,19 @@ public sealed class FileTagger
             else
             {
                 changedSince++;
+                job.Details.Add($"Left alone, changed since: {f.Path}");
                 _logger.LogWarning("TaggerFin did not put back {File}: it changed after the batch", f.Path);
             }
         }
 
         plugin.Configuration.WrittenAlbums.RemoveAll(w => w.Batch == batch.Id);
         plugin.SaveConfiguration();
+        foreach (var album in batch.Albums.Select(id => _libraryManager.GetItemById(id)).OfType<MusicAlbum>())
+        {
+            ScanAndStore(album);
+        }
+
+        SaveScan();
         batch.Undone = true;
         batch.Message += $" Undone {DateTime.Now:yyyy-MM-dd HH:mm}: {restored} files put back, {changedSince} left alone because they changed since.";
         Save(batch, folder);

@@ -345,6 +345,14 @@ of 20 albums is read when you open it (only albums not read before), so the comp
 you go. *Scan files* is for the totals and the *Needs tagging* and *Files already match* views, which
 only cover albums read so far. Preview also works with writing off; only Write needs it on.
 
+**What's going on.** Scans, writes and undos show at the top of the page, each with a progress bar. Writes
+and undos go one at a time and wait in line. A scan runs beside them; the two are never in the same
+album at once. You can cancel anything that is waiting and stop a scan, but a write that started always
+finishes its batch. Restarting Jellyfin empties the queue.
+
+**Action log**, under that, lists what TaggerFin did, newest first: scans, previews, applies, writes, undos
+and purges, with the result and, for writes, every album. It keeps the last 500 or so.
+
 **Two processes**, chosen at the top, tracked separately:
 
 - **Album artist & genres**: exactly those two fields.
@@ -365,7 +373,7 @@ only cover albums read so far. Preview also works with writing off; only Write n
    written, so no tag is ever blanked. Genres that are obviously bad in Jellyfin (several joined into one with `;` or `|`,
    or only a number) are never written either: that file's genres are left as they are until the genre
    fixes or mapping have cleaned them up in Jellyfin. Formats the tag library can't read are listed and left alone.
-3. **Write**: asked twice (a confirm with the counts, then type `WRITE`). For every file it:
+3. **Write**: asked twice (a confirm with the counts, then type `WRITE`, in any case). For every file it:
    copies the file to the backup folder; writes only the chosen fields; re-reads the file and checks
    that the new values read back and that **nothing else changed** (other tags, MusicBrainz IDs, cover
    art, other pictures, audio length and format). If anything is off, the backup is copied back and the
@@ -500,6 +508,7 @@ config folder:
 | `journal/run-*-newalbums.json` | What the automatic run applied to newly added albums. |
 | `nfo-backups/<run>/…` | The `album.nfo` files a run changed, as they were before. Undo copies them back. |
 | `tag-backups/<batch>/` | Music files a Write tags batch changed, as they were before, and the batch's record. Deleted after the retention. |
+| `actions.jsonl` | The action log. Safe to delete. |
 | `tag-scan.json` | The last *Scan files* result per album. Safe to delete. |
 | `discogs-artists.json` | Cached Discogs names. Safe to delete. |
 
@@ -600,6 +609,8 @@ policy). You can use it with an admin API key too:
 | `POST /TaggerFin/Tags/Scan`, `GET …/Tags/ScanSummary` | Scan files (read only) and its totals |
 | `GET /TaggerFin/Tags/Albums?process=NamesGenres&show=needs` | The Write tags picker (`needs`, `new`, `unscanned`, `insync`, `written`) |
 | `POST /TaggerFin/Tags/Preview`, `POST …/Tags/Write` | `{"Process":"Other","Fields":["Cover"],"AlbumIds":[…],"Confirm":"WRITE"}`; Write needs writing on and `Confirm` |
+| `GET /TaggerFin/Tags/Status`, `POST …/Tags/Cancel?id=…` | What is running, waiting and just finished; taking a waiting job out or stopping a scan |
+| `GET /TaggerFin/Log?limit=50` | The action log, newest first |
 | `GET /TaggerFin/Tags/Batches`, `POST …/Tags/Undo?batch=…` | Kept batches, and putting one back |
 | `POST /TaggerFin/Tags/Purge?batch=…` | Delete a batch's backups (no `batch`: every batch's); no Undo after |
 | `POST /TaggerFin/LookAlikes/Merge` | `{"Keep":"Aim To Head","Others":["Aim to Head"]}`: rules, re-tick, apply those renames |

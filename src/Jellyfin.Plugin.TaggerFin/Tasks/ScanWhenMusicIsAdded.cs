@@ -55,9 +55,9 @@ public sealed class ScanWhenMusicIsAdded : IHostedService, IDisposable
 
     private void Start()
     {
-        if (_tagger.IsRunning)
+        if (_tagger.IsScanning)
         {
-            // A scan or batch already going may have passed the new albums: try again after it.
+            // A scan already going may have passed the new albums: try again after it.
             _timer.Change(Quiet, Timeout.InfiniteTimeSpan);
             return;
         }
